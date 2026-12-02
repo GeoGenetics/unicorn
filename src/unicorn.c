@@ -194,7 +194,7 @@ static void refstats_usage(FILE *fp)
             "  -o <str>, --outbam  <str> Output BAM file with filtered references\n"\
 						"  --no-damage-tags            Do not calculate XP, XD, or experimental XE tags\n"\
 						"  -k <int>, --ksize <int>   kmer size for duplicity computation [17]\n"\
-						"  --memory-limit <N[G|M]> Soft RSS spill trigger (GiB/MiB); not a hard cap\n"\
+			"  --memory-limit <N[G|M]> Use RAM until soft RSS spill threshold (GiB/MiB)\n"\
             "  --plain-text                 Disable default BGZF for named statistics\n"\
             "  --outstat <str> Print statistics to file <str> [stdout]\n"\
             "  --[FILTER] <PARAM>  Apply filter \"FILTER\" with parameter \"PARAM\"\n"\
@@ -217,7 +217,7 @@ static void refstats_usage(FILE *fp)
 						"  --rank <str>  Taxonomic rank for XR tag. [genus]\n"\
 						"  --qsize <int> Size of queue for coordinate sorted input bam files [8192]\n"\
 						"  --verbose  Print libunicorn's messages.\n"\
-            "  --group-memory <MiB> Per-queue spill and large-allocation threshold [64]\n"\
+            "  --group-memory <MiB> Queue spill threshold; default large-state cutoff [64]\n"\
             "  --tmpdir <directory> Local scratch directory [TMPDIR or /tmp]\n"\
             "  Spatial output: rs_ks_linear, rs_kuiper_linear, rs_kuiper_circular,\n"
             "  rs_spatial_nalns and rs_spatial_invalid. All retained alignments count.\n"
@@ -284,7 +284,7 @@ static void taxstats_usage(FILE *fp)
     "  --minalnas <score>     Minimum alignment score; disabled by default.\n"
     "  --maxdust <score>      Maximum DUST score; default 100.\n"
     "  -k, --ksize <N>        K-mer size for duplicity; default 17.\n"
-    "  --memory-limit <N[G|M]>  Soft RSS spill trigger, not a hard RAM cap.\n"
+    "  --memory-limit <N[G|M]>  Use RAM until soft RSS spill threshold.\n"
     "  --tmpdir <path>        Scratch directory for spilling.\n"
     "  --qsize <N>            XR-sorted input queue size; default 1024.\n"
     "  --verbose              Print additional progress.\n"
@@ -366,7 +366,7 @@ static void alnfilt_usage(FILE *fp)
             "  --minani <float>             Minimum average nucleotide identity [90.0]\n"\
             "  --maxani <float>             Maximum average nucleotide identity [100.0]\n"\
             "  --tmpdir <directory>         Local scratch directory [TMPDIR or /tmp]\n"\
-            "  --memory-limit <N[G|M]>     Soft RSS spill trigger; e.g. 50G\n"\
+            "  --memory-limit <N[G|M]>     Use RAM until soft RSS spill threshold; e.g. 50G\n"\
             "  --group-memory <MiB>         Query buffer before disk spill [64]\n"\
             "  --compression <0..9>         Output compression [5]; 0 for pipes\n"\
             "  --outstat <path>             Run summary [<outbam>.stats.tsv.gz]\n"\

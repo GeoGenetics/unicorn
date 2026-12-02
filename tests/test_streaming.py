@@ -262,11 +262,33 @@ class Streaming(unittest.TestCase):
 
     def test_64bit_counters_and_spill_allocator(self):
         source=self.path/'large-counters.c'
-        source.write_text(r'''#include <stdint.h>
+        source.write_text(r'''#define _POSIX_C_SOURCE 200809L
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
 #include "unicorn_internal.h"
 extern int64_t unicorn_getnqueries(unicorn_t *u);
 extern int64_t unicorn_getnfqueries(unicorn_t *u);
+extern void unicorn_set_memory_limit(uint64_t bytes);
+extern int unicorn_set_temp_directory(const char *path);
+static uint64_t observed_rss(void) {
+#ifdef __APPLE__
+ mach_task_basic_info_data_t info;
+ mach_msg_type_number_t count=MACH_TASK_BASIC_INFO_COUNT;
+ return task_info(mach_task_self(),MACH_TASK_BASIC_INFO,(task_info_t)&info,&count)==KERN_SUCCESS ? info.resident_size : 0;
+#else
+ FILE *fp=fopen("/proc/self/statm","r");unsigned long total,resident;
+ if(!fp)return 0;
+ int ok=fscanf(fp,"%lu %lu",&total,&resident)==2;fclose(fp);
+ long page=sysconf(_SC_PAGESIZE);
+ return ok && page>0 ? (uint64_t)resident*(uint64_t)page : 0;
+#endif
+}
 int main(void) {
  unicorn_t u={0}; u.values.nread=(1ULL<<33)+7; u.values.nfread=(1ULL<<32)+9;
  if(unicorn_getnqueries(&u)!=8589934599LL || unicorn_getnfqueries(&u)!=4294967305LL) return 1;
@@ -305,7 +327,56 @@ int main(void) {
  if(unicorn_readset_add(names,"b",(1ULL<<33)+1)!=1)return 19;
  if(unicorn_readset_add(names,"a",1ULL<<33)!=0)return 20;
  if(unicorn_readset_size(names)!=2)return 21;
- unicorn_readset_free(names);return 0;
+ unicorn_readset_free(names);
+ /* Removing a validated scratch directory makes a spill attempt fail. This
+  * distinguishes heap and file-backed allocation without private layout. */
+ char scratch[]="/tmp/unicorn-memory-test-XXXXXX";
+ int scratch_fd=mkstemp(scratch);
+ if(scratch_fd<0 || close(scratch_fd) || unlink(scratch) ||
+    mkdir(scratch,0700) || unicorn_set_temp_directory(scratch) || rmdir(scratch))return 22;
+ unicorn_set_memory_limit(0);
+ unsigned char *p=unicorn_mem_alloc(&unicorn_spill_threshold,131072,1);
+ if(p){unicorn_mem_free(&unicorn_spill_threshold,p);return 23;}
+ names=unicorn_readset_new(0);
+ if(!names)return 24;
+ if(unicorn_readset_add(names,"default-spills",0)!=-1)return 25;
+ unicorn_readset_free(names);
+ unicorn_set_memory_limit(UINT64_MAX);
+ p=unicorn_mem_alloc(&unicorn_spill_threshold,131072,1);
+ if(!p)return 26;
+ p[0]=17;p[131071]=29;
+ p=unicorn_mem_resize(&unicorn_spill_threshold,p,262144);
+ if(!p || p[0]!=17 || p[131071]!=29)return 27;
+ unicorn_mem_free(&unicorn_spill_threshold,p);
+ names=unicorn_readset_new(0);
+ if(!names)return 28;
+ if(unicorn_readset_add(names,"high-limit-stays-on-heap",0)!=1)return 29;
+ unicorn_readset_free(names);
+ uint64_t rss=observed_rss();
+ if(!rss || rss>UINT64_MAX-65536)return 33;
+ unicorn_set_memory_limit(rss+65536);
+ p=unicorn_mem_alloc(&unicorn_spill_threshold,131072,1);
+ if(p){unicorn_mem_free(&unicorn_spill_threshold,p);return 34;}
+ /* Failed migration to scratch must leave the heap buffer intact for retry. */
+ unicorn_set_memory_limit(UINT64_MAX);
+ p=unicorn_mem_alloc(&unicorn_spill_threshold,131072,1);
+ if(!p)return 35;
+ p[0]=41;p[131071]=43;
+ unicorn_set_memory_limit(1);
+ unsigned char *grown=unicorn_mem_resize(&unicorn_spill_threshold,p,262144);
+ if(grown || p[0]!=41 || p[131071]!=43)return 36;
+ unicorn_set_memory_limit(UINT64_MAX);
+ grown=unicorn_mem_resize(&unicorn_spill_threshold,p,262144);
+ if(!grown || grown[0]!=41 || grown[131071]!=43)return 37;
+ unicorn_mem_free(&unicorn_spill_threshold,grown);
+ unicorn_set_memory_limit(1);
+ p=unicorn_mem_alloc(&unicorn_spill_threshold,131072,1);
+ if(p){unicorn_mem_free(&unicorn_spill_threshold,p);return 30;}
+ names=unicorn_readset_new(0);
+ if(!names)return 31;
+ if(unicorn_readset_add(names,"low-limit-spills",0)!=-1)return 32;
+ unicorn_readset_free(names);
+ return 0;
 }''')
         executable=self.path/'large-counters'
         prefix=Path(os.environ.get('CONDA_PREFIX','/usr/local'))
@@ -316,7 +387,8 @@ int main(void) {
             '-I'+str(prefix/'include'),source,ROOT/'libunicorn.a',ROOT/'src/genesisC/genesisC.o',
             '-L'+str(prefix/'lib'),'-Wl,-rpath,'+str(prefix/'lib'),'-lhts','-lz','-lm','-lpthread',
             ('-lc++' if sys.platform=='darwin' else '-lstdc++'),'-o',executable)
-        run(executable)
+        result=run(executable)
+        self.assertIn('Buffer growth would exceed the soft RSS limit',result.stderr)
 
     def test_kmer_rolling_matches_original_encoder(self):
         # Directly test every k, including invalid windows and reverse complements.

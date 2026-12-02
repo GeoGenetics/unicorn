@@ -119,8 +119,11 @@ make test
 ## Production resource controls and remaining limits
 
 Use query-grouped input for `alnfilt` and coordinate-sorted input for large
-`refstats` jobs. `--group-memory 64` specifies a per-buffer / large-allocation
-threshold in MiB, **not a global RSS cap**. `refstats --qsize 1024` reduces
+`refstats` jobs. `--group-memory 64` specifies a queue threshold and, when
+`--memory-limit` is omitted, a large-allocation spill threshold in MiB; it is
+**not a global RSS cap**. An explicit `--memory-limit` defers managed-buffer
+and read-name arena spilling until measured or projected RSS pressure.
+`refstats --qsize 1024` reduces
 in-flight batching at some throughput cost. `--threads` accepts 1–256, but
 more threads do not guarantee faster processing. Choose settings for the host.
 `--compression 0` avoids redundant compression in a pipe; ordinary output

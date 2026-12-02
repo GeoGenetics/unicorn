@@ -25,6 +25,9 @@ class Storage(unittest.TestCase):
     cli(*opts,'--outstat',zipped)
     self.assertFalse(Path(str(zipped)+'.gz').exists())
     self.assertEqual(gzip.decompress(zipped.read_bytes()),expected)
+    high=cli(*opts,'--memory-limit','1024G','--tmpdir',p)
+    self.assertNotIn(b'RSS spill threshold reached',high.stderr)
+    self.assertEqual(high.stdout,expected)
     low=cli(*opts,'--memory-limit','1M','--tmpdir',p)
     self.assertIn(b'RSS spill threshold reached',low.stderr);self.assertEqual(low.stdout,expected)
     cli(*opts,'--plain-text','--outstat',base);self.assertEqual(base.read_bytes(),expected)
@@ -36,6 +39,9 @@ class Storage(unittest.TestCase):
    # Query-group input for filtering.
    query=p/'query.bam';run('samtools','sort','-n','-o',query,bam)
    cli('alnfilt','-b',query,'-o',a,'--mode','ALLTOP')
+   high_bam=p/'high-limit.bam'
+   cli('alnfilt','-b',query,'-o',high_bam,'--mode','ALLTOP','--memory-limit','1024G','--tmpdir',p)
+   self.assertEqual(run('samtools','view',a).stdout,run('samtools','view',high_bam).stdout)
    forced=cli('alnfilt','-b',query,'-o',b,'--mode','ALLTOP','--memory-limit','1M','--tmpdir',p)
    self.assertIn(b'RSS spill threshold reached',forced.stderr)
    self.assertEqual(run('samtools','view',a).stdout,run('samtools','view',b).stdout)

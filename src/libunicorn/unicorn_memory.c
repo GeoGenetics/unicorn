@@ -18,10 +18,11 @@ size_t unicorn_spill_threshold = 64ULL << 20;
 #include <mach/mach.h>
 #endif
 static uint64_t rss_limit;
-static unsigned pressure_calls, pressure_latched;
+static unsigned pressure_calls, pressure_latched, projected_spill_reported;
 void unicorn_set_memory_limit(uint64_t bytes)
 {
-  rss_limit = bytes; pressure_calls = pressure_latched = 0;
+  rss_limit = bytes;
+  pressure_calls = pressure_latched = projected_spill_reported = 0;
 }
 static int current_rss(uint64_t *rss)
 {
@@ -70,9 +71,26 @@ int unicorn_memory_pressure(void)
   if (current_rss(&rss)) return 0;
   return latch_memory_pressure(rss);
 }
-static int disk_allocation(size_t size)
+/* Return -1 if RSS is unavailable so callers can retain the size-based spill
+ * policy. A projected spill does not latch pressure for later allocations. */
+static int projected_memory_pressure(size_t growth)
 {
-  return size >= unicorn_spill_threshold || (unicorn_memory_pressure() && size >= 65536);
+  if (__atomic_load_n(&pressure_latched, __ATOMIC_RELAXED)) return 1;
+  uint64_t rss;
+  if (current_rss(&rss)) return -1;
+  if (latch_memory_pressure(rss)) return 1;
+  if ((uint64_t)growth < rss_limit - rss) return 0;
+  if (!__atomic_exchange_n(&projected_spill_reported, 1, __ATOMIC_RELAXED))
+    fprintf(stderr, "[unicorn::memory] Buffer growth would exceed the soft RSS limit; spilling this allocation to scratch.\n");
+  return 1;
+}
+static int disk_allocation(size_t size, size_t growth)
+{
+  if (!rss_limit) return size >= unicorn_spill_threshold;
+  if (size < 65536 && size < unicorn_spill_threshold) return 0;
+  int pressure = projected_memory_pressure(growth);
+  return pressure < 0 ? size >= unicorn_spill_threshold :
+         size >= 65536 && pressure;
 }
 typedef union {
   max_align_t alignment;
@@ -114,7 +132,7 @@ void *unicorn_mem_alloc(void *context, size_t size, int clear)
   if (size > SIZE_MAX - sizeof(memory_header_t)) return NULL;
   size_t total = sizeof(memory_header_t) + size;
   memory_header_t *h;
-  if (disk_allocation(size)) {
+  if (disk_allocation(size, size)) {
     FILE *file = unicorn_tmpfile();
     if (!file) return NULL;
     if ((uint64_t)total > INT64_MAX || ftruncate(fileno(file), (off_t)total)) {
@@ -164,7 +182,7 @@ void *unicorn_mem_resize(void *context, void *pointer, size_t size)
       h->value.file = file;
       return h + 1;
     }
-  } else if (!disk_allocation(size)) {
+  } else if (!disk_allocation(size, size > old_size ? size - old_size : 0)) {
     memory_header_t *h = realloc(old, total);
     if (!h) return NULL;
     h->value.size = size;
@@ -241,9 +259,12 @@ static char *arena_name(unicorn_readset_t *set, const char *name)
     chunk = calloc(1, sizeof(*chunk));
     if (!chunk) return NULL;
     chunk->capacity = capacity;
-    int pressure = unicorn_memory_pressure();
-    if (pressure || capacity > unicorn_spill_threshold || set->heap_bytes > unicorn_spill_threshold - capacity) {
-      size_t minimum = pressure ? (64ULL<<10) : (64ULL<<20);
+    int pressure = rss_limit ? projected_memory_pressure(capacity) : -1;
+    int default_policy = !rss_limit || pressure < 0;
+    if (pressure > 0 || (default_policy &&
+        (capacity > unicorn_spill_threshold ||
+         set->heap_bytes > unicorn_spill_threshold - capacity))) {
+      size_t minimum = pressure > 0 ? (64ULL<<10) : (64ULL<<20);
       if (chunk->capacity < minimum) chunk->capacity = minimum;
       FILE *file = unicorn_tmpfile();
       if (!file) { free(chunk); return NULL; }

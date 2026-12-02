@@ -313,7 +313,9 @@ for definitions, caveats and the tested example.
 
 Named statistics default to BGZF compression (`.tsv.gz`). Use `--plain-text`
 for ordinary text. The Python rollup needs `bgzip` on `PATH` for BGZF output.
-`--memory-limit 50G` on Unicorn is a soft spill trigger, not a hard RAM cap;
+`--memory-limit 50G` keeps managed buffers and read-name arenas in RAM until
+measured or projected RSS pressure, then uses scratch. Without it, large state
+spills at the default 64 MiB per-buffer/per-set threshold. The limit is soft;
 use `--tmpdir /path/to/local/scratch` when processing large files.
 
 ## Output Columns
@@ -395,8 +397,9 @@ memory. Exact ANI and coverage arrays, read indexes and k-mer indexes can spill
 to file-backed storage; no approximate medians or cardinality sketches are used.
 
 Both commands accept `--group-memory <MiB>` (default 64) and `--tmpdir <path>`.
-The threshold controls each query/reference input queue and large state
-allocations; **it is not a total process-RSS limit**. Memory also includes the
+The threshold controls each query/reference input queue and, without an
+explicit `--memory-limit`, large state allocations; **it is not a total
+process-RSS limit**. Memory also includes the
 reference header, worker queues, small per-reference state and OS-managed mmap
 pages. Use fast local scratch with sufficient free space. Private temporary
 files are unlinked and released when processing ends. `TMPDIR` is honored when
