@@ -6,9 +6,12 @@
   explicit small-file override and scan/finalization progress under `--verbose`.
 - Honor an explicit `--memory-limit` before spilling managed arrays and exact
   read-name arenas; the no-limit 64 MiB behavior remains the default.
-- Merge run-wide exact read names once per taxonomic rank, marking whether
-  each name occurs in any passing taxon. This retains distinct-read counts
-  while avoiding a second global merge.
+- In coordinate multi-rank taxstats, merge run-wide exact read names once
+  per rank and mark whether each occurs in any passing taxon. This retains
+  distinct-read counts while avoiding a second global merge.
+- Cache each run-wide read-name hash so hash-table probes compare complete
+  names only when hashes match; distinct names with colliding hashes remain
+  distinct.
 - Replace outdated README command transcripts with runnable filtering,
   reference-statistics, one-rank and all-ranks examples; clarify output files
   and the difference between distinct reads and taxon associations.

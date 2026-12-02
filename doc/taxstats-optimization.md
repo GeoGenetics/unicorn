@@ -182,3 +182,27 @@ Peak RSS was about 9.8 GiB for both. The host was shared and each build
 ran once, so these observed times are a pilot, not a general speedup claim.
 The full 14.7 GB BAM has not completed with the new build; neither this
 sample nor the earlier larger validation sample certifies 1 TB operation.
+
+## Cached hashes for the run-wide read union — 2 December 2026
+
+The exact run-wide name map now caches each name's 32-bit hash. A probe
+compares full names only when the hashes match, and it still compares full
+names for hash collisions. This changes neither the per-taxon read sets nor
+the filtering rule.
+
+On the same 5,569,964-alignment coordinate subset, one further Dandy-07 run
+with the cached-hash build took 1:22.41 total wall time, compared with
+2:55.35 for the one-union build. Rank finalization fell from 124.625 to
+25.393 seconds; user plus system CPU fell from 194.00 to 95.86 seconds.
+Peak RSS remained about 9.8 GiB. All six decoded statistics and read-length
+outputs matched byte-for-byte, as did the printed run-wide counts. The
+shared-host, one-run comparison is an observed pilot, not a general speedup
+estimate.
+
+Both builds also scanned a 27,855,731-alignment coordinate subset. Their
+family unions remained slow on a single taxon read set containing 3.3 million
+names, so those two bounded runs were stopped before completion. The
+cached-hash build improved the small pilot but does not yet resolve the
+large-family bottleneck or establish completion on the full BAM. Further
+work needs an exact bounded-memory merge and then limits on per-taxon state;
+`--memory-limit` remains a soft RSS threshold.
