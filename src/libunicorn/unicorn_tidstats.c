@@ -210,8 +210,11 @@ static void tax_lengths(const taxstat_t *ts)
   for(size_t i=0;i<n;++i) fprintf(length_output,"%u\t%u\t%"PRIu64"\n",ts->_ntid,keys[i],kh_val(ts->length_hist,int32int64map_get(ts->length_hist,keys[i])));
   unicorn_mem_free(&unicorn_spill_threshold,keys);
 }
-static int _taxmapstats(unicorn_stat_t *stats)
+static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
 {
+  char all_label[32], passed_label[32];
+  snprintf(all_label, sizeof(all_label), "%s/all", rank ? rank : "assigned");
+  snprintf(passed_label, sizeof(passed_label), "%s/passed", rank ? rank : "assigned");
   taxmap_t *taxmap = (taxmap_t *)stats->__map;
   uint64_t _falns  = 0, _frefs = 0;;
   unicorn_readset_t *treadset = unicorn_readset_new(0);
@@ -226,19 +229,30 @@ static int _taxmapstats(unicorn_stat_t *stats)
   khint_t ktax, kref;
   //Loop over taxids
   if (VERBOSE) {
-    fprintf(stderr, "[libunicorn::%s] Collecting stats for %u tids\n",
-                    __func__,
-                    kh_size(taxmap));
+    fprintf(stderr, "[unicorn::taxstats] finalizing %s: %u taxids\n",
+            rank ? rank : "assigned", kh_size(taxmap));
   }
   struct timespec start, stop;
   clock_gettime(CLOCK_MONOTONIC, &start);
+  time_t last_report = start.tv_sec;
+  uint64_t processed_taxa = 0;
   //TODO parallelize
   kh_foreach(taxmap, ktax) {
     uint32_t taxid = kh_key(taxmap, ktax);
     taxstat_t taxstat = kh_val(taxmap, ktax);
+    ++processed_taxa;
+    if (VERBOSE && (processed_taxa % 256 == 0)) {
+      struct timespec now;
+      clock_gettime(CLOCK_MONOTONIC, &now);
+      if (now.tv_sec - last_report >= 60) {
+        fprintf(stderr, "[unicorn::taxstats] %s: visiting %"PRIu64"/%u taxids\n",
+                rank ? rank : "assigned", processed_taxa, kh_size(taxmap));
+        last_report = now.tv_sec;
+      }
+    }
     /* Union taxon names once at finalization instead of probing a second
      * run-wide name set on every alignment. */
-    if (unicorn_readset_merge(treadset,taxstat.readset)) {
+    if (unicorn_readset_merge(treadset,taxstat.readset,all_label)) {
       unicorn_readset_free(treadset);
       unicorn_readset_free(freadset);
       kv_destroy(rmq);
@@ -267,7 +281,7 @@ static int _taxmapstats(unicorn_stat_t *stats)
     taxstat.duplicity = (float)kh_size(taxstat.camex)/(float)nkmers;
     _falns  += taxstat.nalns;
     // Union complete names for exact run-wide totals.
-    if (unicorn_readset_merge(freadset, taxstat.readset)) {
+    if (unicorn_readset_merge(freadset, taxstat.readset, passed_label)) {
       unicorn_readset_free(treadset); unicorn_readset_free(freadset);
       kv_destroy(rmq); return -1;
     }
@@ -681,7 +695,7 @@ static int _compute(unicorn_t *u,
     ns = (stop.tv_sec - start.tv_sec) * 1000000000 + (stop.tv_nsec - start.tv_nsec);
     fprintf(stderr, "\t%f seconds\n", (double)ns/1000000000.f);
   }
-  if (kaln && _taxmapstats(stats)) goto exit;
+  if (kaln && _taxmapstats(stats, utax->rank)) goto exit;
   bam_destroy1(b);
   stats->fc = 1;
   genesis_encoderfree(enc);
@@ -839,6 +853,7 @@ static int _multi_finish_reference(unicorn_stat_t **stats,
 
 typedef struct {
   unicorn_stat_t **stats;
+  const char **ranks;
   const uint64_t *kept;
   int failed;
 } multi_finalize_t;
@@ -849,11 +864,25 @@ static void _multi_finalize_rank(void *data, long rank, int worker)
 {
   (void)worker;
   multi_finalize_t *final = (multi_finalize_t *)data;
-  if (!final->kept[rank] || _taxmapstats(final->stats[rank])) {
+  const char *rank_name = final->ranks[rank] ? final->ranks[rank] : "assigned";
+  struct timespec start, stop;
+  if (VERBOSE) {
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    fprintf(stderr, "[unicorn::taxstats] starting %s rank finalization\n",
+            rank_name);
+  }
+  if (!final->kept[rank] || _taxmapstats(final->stats[rank], final->ranks[rank])) {
     __atomic_store_n(&final->failed, 1, __ATOMIC_RELAXED);
     return;
   }
   final->stats[rank]->fc = 1;
+  if (VERBOSE) {
+    clock_gettime(CLOCK_MONOTONIC, &stop);
+    double seconds = (double)(stop.tv_sec-start.tv_sec) +
+                     (double)(stop.tv_nsec-start.tv_nsec)*1e-9;
+    fprintf(stderr, "[unicorn::taxstats] finished %s rank finalization in %.1f s\n",
+            rank_name, seconds);
+  }
 }
 
 int unicorn_tidstat_compute_multi(unicorn_t *u, unicorn_stat_t **stats,
@@ -880,8 +909,22 @@ int unicorn_tidstat_compute_multi(unicorn_t *u, unicorn_stat_t **stats,
   int read_status;
   struct timespec scan_start, scan_stop, final_stop;
   clock_gettime(CLOCK_MONOTONIC, &scan_start);
+  uint64_t next_progress = VERBOSE ? 1000000ULL : UINT64_MAX;
+  time_t last_progress = scan_start.tv_sec;
   while ((read_status = sam_read1(u->_FP,u->hdr,b)) >= 0) {
     ++total;
+    if (total >= next_progress) {
+      next_progress += 1000000ULL;
+      struct timespec now;
+      clock_gettime(CLOCK_MONOTONIC, &now);
+      if (now.tv_sec - last_progress >= 60) {
+        double seconds = (double)(now.tv_sec-scan_start.tv_sec) +
+                         (double)(now.tv_nsec-scan_start.tv_nsec)*1e-9;
+        fprintf(stderr, "[unicorn::taxstats] scanned %"PRIu64" alignments in %.1f s\n",
+                total, seconds);
+        last_progress = now.tv_sec;
+      }
+    }
     if (_unmapped(b) || b->core.tid < 0) continue;
     if (_reftooshort(u->hdr,b->core.tid,stats[0]->minrefl) ||
         !_ASCHECK(b,stats[0]->minalnas)) continue;
@@ -934,11 +977,19 @@ int unicorn_tidstat_compute_multi(unicorn_t *u, unicorn_stat_t **stats,
   if (stream_refs && _multi_finish_reference(stats,taxids,seen,nranks,
                                               &active_ref)) goto error;
   clock_gettime(CLOCK_MONOTONIC, &scan_stop);
+  if (VERBOSE)
+    fprintf(stderr, "[unicorn::taxstats] scan complete: %"PRIu64" alignments; starting rank finalization\n",
+            total);
   for (size_t r=0; r<nranks; ++r) stats[r]->_nalns = total;
-  multi_finalize_t final = {.stats=stats, .kept=kept, .failed=0};
+  multi_finalize_t final = {.stats=stats, .ranks=ranks, .kept=kept, .failed=0};
   int workers = u->nthreads;
   if ((size_t)workers > nranks) workers = (int)nranks;
-  if (workers < 1 || unicorn_memory_pressure_now()) workers = 1;
+  int memory_pressure = unicorn_memory_pressure_now();
+  if (workers < 1 || memory_pressure) workers = 1;
+  if (VERBOSE)
+    fprintf(stderr, "[unicorn::taxstats] rank finalization using %d worker%s%s\n",
+            workers, workers == 1 ? "" : "s",
+            memory_pressure ? " (memory pressure)" : "");
   kt_for(workers, _multi_finalize_rank, &final, (long)nranks);
   if (__atomic_load_n(&final.failed, __ATOMIC_RELAXED)) goto error;
   clock_gettime(CLOCK_MONOTONIC, &final_stop);
@@ -1184,7 +1235,7 @@ static void *_taxstats_pipeline(void *data, int step, void *in)
         stats->_nreads += unicorn_readset_size(ts->readset);
         stats->_nrefs  += ts->nrefs;
 				// Accumulate run-wide totals (unique reads)
-        if (unicorn_readset_merge(p->treadset, ts->readset)) p->failed = 1;
+        if (unicorn_readset_merge(p->treadset, ts->readset, "all")) p->failed = 1;
         // Accumulate "passed filters" (same criteria as _taxmapstats)
         if (ts->readset &&
             unicorn_readset_size(ts->readset) >= stats->minnreads &&
@@ -1192,7 +1243,7 @@ static void *_taxstats_pipeline(void *data, int step, void *in)
           stats->_nfalns += ts->nalns;
           stats->_nfrefs += ts->nrefs;
           _printtaxstats(p->u->ofp, *ts, p->utax);
-          if (unicorn_readset_merge(p->freadset, ts->readset)) p->failed = 1;
+          if (unicorn_readset_merge(p->freadset, ts->readset, "passed")) p->failed = 1;
         }
       }
     }

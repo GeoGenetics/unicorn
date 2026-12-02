@@ -244,8 +244,21 @@ some descendant species do not. A taxid without the requested rank on its
 lineage follows the same fallback rule as a separate `--rank` run. Coverage
 and reference-level statistics still describe aligned references and need
 caution when organelles, chromosomes and alternative assemblies differ.
-For XR-sorted BAMs, this multi-rank command resolves each rank from the
-accession map; existing XR tags may have been written for a different rank.
+Multi-rank taxstats requires a coordinate-sorted BAM by default. Sorting lets
+Unicorn finish and release each reference's coverage data as it reads. To
+prepare an XR-, query-, or unsorted BAM, sort it once on local scratch:
+
+```bash
+samtools sort -@ 4 -m 1G -T /scratch/unicorn-sort \
+  -o sample.filtered.coord.bam sample.filtered.bam
+```
+
+Choose a scratch path and memory setting for the host. For a small BAM,
+`--allow-unsorted-ranks` retains the previous behavior. It resolves every rank
+from the accession map rather than trusting existing XR tags, but holds
+per-reference coverage state until finalization and can exhaust scratch space
+on large inputs. `--verbose` writes scan and rank-finalization progress to
+stderr.
 Four threads are a reasonable starting point for one three-rank job. Alignment
 aggregation remains serial, while BGZF decoding can use additional threads.
 After the scan, up to one worker per requested rank can finalize taxon

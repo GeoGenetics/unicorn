@@ -59,6 +59,8 @@ class ExactMultiRank(unittest.TestCase):
                 ("too many", ["--ranks", "family,genus,species,order",
                               "--outstat", p / "out.tsv"]),
                 ("assigned", ["--ranks", "assigned", "--outstat", p / "out.tsv"]),
+                ("allow without ranks", ["--allow-unsorted-ranks",
+                                           "--outstat", p / "out.tsv"]),
             )
             for label, args in cases:
                 with self.subTest(case=label):
@@ -126,8 +128,35 @@ class ExactMultiRank(unittest.TestCase):
             xr_sorted = p / "xr-genus.bam"
             run("samtools", "sort", "-o", coordinate, sam)
             run("samtools", "sort", "-t", "XR", "-o", xr_sorted, sam)
+            xr_header = run("samtools", "view", "-H", xr_sorted).stdout
+            self.assertIn("SS:unsorted:XR:coordinate", xr_header)
+            # Some XR-sorted files report SO:unknown rather than the
+            # SO:unsorted value emitted by the local samtools version.
+            unknown_header = p / "xr-unknown-header.sam"
+            unknown_header.write_text(xr_header.replace("SO:unsorted", "SO:unknown", 1))
+            xr_unknown = p / "xr-unknown.bam"
+            with xr_unknown.open("wb") as fp:
+                subprocess.run(["samtools", "reheader", "-P", str(unknown_header),
+                                str(xr_sorted)], stdout=fp, stderr=subprocess.PIPE,
+                               check=True, timeout=120)
+            self.assertIn("SO:unknown", run("samtools", "view", "-H", xr_unknown).stdout)
             base = [UNICORN, "taxstats", "--acc2tax", acc,
                     "--names", names, "--nodes", nodes]
+
+            for label, source in (("xr", xr_sorted), ("unknown", xr_unknown)):
+                with self.subTest(rejected_header=label):
+                    rejected_stem = p / f"rejected-{label}.tsv"
+                    rejected = subprocess.run(
+                        [str(arg) for arg in (*base, "-b", source, "--ranks",
+                                              ",".join(RANKS), "--outstat", rejected_stem)],
+                        capture_output=True, text=True, timeout=120)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertIn("--ranks requires a coordinate-sorted BAM", rejected.stderr)
+                    self.assertIn("samtools sort", rejected.stderr)
+                    self.assertIn("--allow-unsorted-ranks", rejected.stderr)
+                    self.assertNotIn("Computing statistics", rejected.stderr)
+                    for rank in RANKS:
+                        self.assertFalse((p / f"rejected-{label}.{rank}.tsv.gz").exists())
 
             mislabeled = p / "mislabeled-coordinate.sam"
             mislabeled.write_text(sam.read_text().replace("SO:unsorted", "SO:coordinate", 1))
@@ -138,8 +167,9 @@ class ExactMultiRank(unittest.TestCase):
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("reference IDs decrease", bad.stderr)
 
-            cases = (("coord", coordinate, 1, ()),
-                     ("xr", xr_sorted, 1, ()),
+            cases = (("coord", coordinate, 1, ("--verbose",)),
+                     ("xr", xr_sorted, 1, ("--allow-unsorted-ranks",)),
+                     ("xr_unknown", xr_unknown, 1, ("--allow-unsorted-ranks",)),
                      ("threshold", coordinate, 3, ()),
                      ("spill", coordinate, 1, ("--memory-limit", "1M")))
             for label, source, minreads, extra in cases:
@@ -147,6 +177,11 @@ class ExactMultiRank(unittest.TestCase):
                     stem = p / f"combined-{label}.tsv"
                     result = run(*base, "-b", source, "--ranks", ",".join(RANKS),
                                  "--minreads", minreads, *extra, "--outstat", stem)
+                    if label.startswith("xr"):
+                        self.assertIn("WARNING: --allow-unsorted-ranks", result.stderr)
+                    if label == "coord":
+                        self.assertIn("scan complete:", result.stderr)
+                        self.assertIn("rank finalization using", result.stderr)
                     if label == "spill":
                         self.assertIn("(1 worker)", result.stderr)
                     for rank in RANKS:
@@ -159,6 +194,10 @@ class ExactMultiRank(unittest.TestCase):
                         direct_path = p / f"direct-{label}-{rank}.tsv.gz"
                         with multi_path.open("rb") as fp:
                             self.assertEqual(fp.read(4), b"\x1f\x8b\x08\x04")
+                        if label == "coord":
+                            with gzip.open(multi_path, "rb") as multi_fp, \
+                                 gzip.open(direct_path, "rb") as direct_fp:
+                                self.assertEqual(multi_fp.read(), direct_fp.read())
                         columns, multi = tax_table(multi_path)
                         direct_columns, single = tax_table(direct_path)
                         self.assertEqual(columns, direct_columns)
@@ -175,6 +214,10 @@ class ExactMultiRank(unittest.TestCase):
                                                     (label, rank, taxid, column, x, y))
                         multi_lengths = p / f"combined-{label}.{rank}.readlengths.tsv.gz"
                         direct_lengths = p / f"direct-{label}-{rank}.readlengths.tsv.gz"
+                        if label == "coord":
+                            with gzip.open(multi_lengths, "rb") as multi_fp, \
+                                 gzip.open(direct_lengths, "rb") as direct_fp:
+                                self.assertEqual(multi_fp.read(), direct_fp.read())
                         self.assertEqual(length_table(multi_lengths), length_table(direct_lengths))
                         if label == "coord" and rank == "genus":
                             self.assertEqual(int(multi["20"]["ts_nreads"]), 4)
@@ -194,8 +237,9 @@ class ExactMultiRank(unittest.TestCase):
             for label, source in (("coord", coordinate), ("xr", xr_sorted)):
                 with self.subTest(finalization_threads=label):
                     serial = p / f"serial-{label}.tsv"
+                    extra = ("--allow-unsorted-ranks",) if label == "xr" else ()
                     run(*base, "-b", source, "--ranks", ",".join(RANKS),
-                        "--threads", 1, "--outstat", serial)
+                        "--threads", 1, *extra, "--outstat", serial)
                     for rank in RANKS:
                         for suffix in (".tsv.gz", ".readlengths.tsv.gz"):
                             parallel_path = p / f"combined-{label}.{rank}{suffix}"
@@ -210,6 +254,27 @@ class ExactMultiRank(unittest.TestCase):
                     with gzip.open(normal, "rb") as normal_fp, \
                          gzip.open(pressure, "rb") as pressure_fp:
                         self.assertEqual(normal_fp.read(), pressure_fp.read())
+
+            # A file list appends each BAM's table and read lengths to one
+            # output stream per rank; delayed opening must preserve this.
+            filelist = p / "inputs.list"
+            filelist.write_text(f"{coordinate}\n{coordinate}\n")
+            run(*base, "--filelist", filelist, "--ranks", ",".join(RANKS),
+                "--outstat", p / "from-list.tsv")
+            for rank in RANKS:
+                direct_main = p / f"combined-coord.{rank}.tsv.gz"
+                listed_main = p / f"from-list.{rank}.tsv.gz"
+                with gzip.open(direct_main, "rb") as fp:
+                    expected = fp.read()
+                with gzip.open(listed_main, "rb") as fp:
+                    self.assertEqual(fp.read(), expected + expected)
+                direct_lengths = p / f"combined-coord.{rank}.readlengths.tsv.gz"
+                listed_lengths = p / f"from-list.{rank}.readlengths.tsv.gz"
+                with gzip.open(direct_lengths, "rb") as fp:
+                    expected = fp.read()
+                header, rows = expected.split(b"\n", 1)
+                with gzip.open(listed_lengths, "rb") as fp:
+                    self.assertEqual(fp.read(), header + b"\n" + rows + rows)
 
 
 if __name__ == "__main__":

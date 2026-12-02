@@ -41,6 +41,14 @@ class AllRankRollup(unittest.TestCase):
             bam = p / "xr.bam"
             run("samtools", "sort", "-t", "XR", "-o", bam, sam)
             base = [UNICORN, "taxstats", "-b", bam, "--names", names, "--nodes", nodes, "--acc2tax", acc]
+            coordinate = p / "coordinate.bam"
+            run("samtools", "sort", "-o", coordinate, sam)
+            verbose = run(UNICORN, "taxstats", "-b", coordinate,
+                          "--names", names, "--nodes", nodes, "--acc2tax", acc,
+                          "--rank", "assigned", "--verbose",
+                          "--outstat", p / "assigned-coordinate.tsv")
+            self.assertIn("starting assigned rank finalization", verbose.stderr)
+            self.assertIn("finished assigned rank finalization", verbose.stderr)
             missing_map = subprocess.run([str(UNICORN), "taxstats", "-b", str(bam),
                                           "--names", str(names), "--nodes", str(nodes),
                                           "--rank", "assigned"], capture_output=True, text=True)

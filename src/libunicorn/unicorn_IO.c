@@ -150,6 +150,11 @@ int32_t unicorn_getnref(unicorn_t *u)
   return u ? (int32_t)u->values.nref : -1;
 }
 
+uint8_t unicorn_iscoordinate_sorted(unicorn_t *u)
+{
+  return u && !!(u->sorted & COORDSORTED);
+}
+
 int32_t unicorn_getnfref(unicorn_t *u)
 {
 		return u ? (int32_t)u->values.nfref : -1;

@@ -45,6 +45,7 @@ static ko_longopt_t unicorn_lopts[] = {
     { "delete-input", ko_no_argument, 340 },
     { "no-stats", ko_no_argument, 341 },
     { "ranks", ko_required_argument, 342 },
+    { "allow-unsorted-ranks", ko_no_argument, 343 },
     { "threads",         ko_required_argument, 300 },
     { "bam",             ko_required_argument, 301 },
     { "names",           ko_required_argument, 302 },
@@ -124,6 +125,7 @@ typedef struct unicorn_opts {
   char *rank;           // Rank to use
   char *ranks;          // Comma-separated ranks for a single taxstats scan
   int rank_explicit;    // Distinguish --rank from the default rank
+  int allow_unsorted_ranks; // Permit retained per-reference state for small BAMs
   uint8_t  verbose;     // Verbose mode,
   uint8_t  withtid;     // Report taxid of reference sequence
   uint8_t  onlypresent; // Only dump accessions found in the acc2tax map
@@ -266,7 +268,9 @@ static void taxstats_usage(FILE *fp)
     "  --rank <name>          Rank such as species or genus; default genus.\n"
     "                         Use assigned for each accession's mapped taxid.\n"
     "  --ranks <list>         1-3 distinct named ranks, comma-separated;\n"
-    "                         requires --outstat and excludes --rank.\n"
+    "                         requires coordinate BAM and --outstat; excludes --rank.\n"
+    "  --allow-unsorted-ranks  Opt in to XR/query/unsorted input for small BAMs;\n"
+    "                         retains all reference state until finalization.\n"
     "  --outstat <path>       Main table; named files default to BGZF (.gz).\n"
     "                         Also writes <stem>.readlengths.tsv.gz.\n"
     "  --read-lengths <path>  Override single-rank companion path.\n"
@@ -284,6 +288,7 @@ static void taxstats_usage(FILE *fp)
     "  --tmpdir <path>        Scratch directory for spilling.\n"
     "  --qsize <N>            XR-sorted input queue size; default 1024.\n"
     "  --verbose              Print additional progress.\n"
+    "                         Multi-rank: scan and rank-finalization progress.\n"
     "  -h, --help             Show this help.\n"
     "\n"
     "Interpretation: ts_nreads is distinct only within one reported taxid.\n"
@@ -480,6 +485,9 @@ static int unicorn_parseopts(int argc, char *argv[], unicorn_opt_t *opts)
         free(opts->ranks);
         opts->ranks = strdup(o.arg);
         break;
+      case 343: //allow-unsorted-ranks
+        opts->allow_unsorted_ranks = 1;
+        break;
       case 319: //minmani
         opts->minmani = strtof(o.arg, NULL);
         if (opts->minmani < 0.f || opts->minmani > 1.f) {
@@ -628,6 +636,11 @@ static int unicorn_parseopts(int argc, char *argv[], unicorn_opt_t *opts)
     ret = 7;
     goto exit;
   }
+  if (opts->allow_unsorted_ranks && (!is_taxstats || !opts->ranks)) {
+    fprintf(stderr, "[unicorn::taxstats] --allow-unsorted-ranks requires taxstats --ranks.\n");
+    ret = 7;
+    goto exit;
+  }
   unicorn_set_memory_limit(opts->rss_limit);
   if (opts->outstat && !opts->plain_text) {
     size_t n = strlen(opts->outstat);
@@ -662,6 +675,7 @@ static void unicorn_printopts(unicorn_opt_t *opts, FILE *fp, uint8_t _f)
     fprintf(fp, "\t--nodes %s\n", opts->nodes);
 	  if (opts->ranks) fprintf(fp, "\t--ranks     %s\n", opts->ranks);
 	  else fprintf(fp, "\t--rank      %s\n", opts->rank);
+	  if (opts->allow_unsorted_ranks) fprintf(fp, "\t--allow-unsorted-ranks\n");
 	}
 }
 
@@ -1009,13 +1023,6 @@ static int unicorn_taxstats(int argc, char **argv)
       rank_paths[i] = taxstats_rank_path(opts.outstat, rank_names[i], 0, opts.plain_text);
       rank_length_paths[i] = taxstats_rank_path(opts.outstat, rank_names[i], 1, opts.plain_text);
       if (!rank_paths[i] || !rank_length_paths[i]) { ret = 4; goto exit; }
-      /* File lists append several BAM summaries to the same open streams. */
-      if (opts.filelist) {
-        rank_outputs[i] = unicorn_text_open(rank_paths[i], opts.threads);
-        rank_lengths[i] = unicorn_text_open(rank_length_paths[i], opts.threads);
-        if (!rank_outputs[i] || !rank_lengths[i]) { ret = 3; goto exit; }
-        fprintf(rank_lengths[i], "taxid\tlength\tcount\n");
-      }
     }
   } else if (opts.outstat) {
     ofp = unicorn_text_open(opts.outstat, opts.threads);
@@ -1102,6 +1109,27 @@ static int unicorn_taxstats(int argc, char **argv)
       failed = 1;
       continue;
     }
+    const uint8_t coordinate_sorted = unicorn_iscoordinate_sorted(u);
+    if (nranks && !opts.allow_unsorted_ranks && !coordinate_sorted) {
+      fprintf(stderr,
+              "[unicorn::taxstats] --ranks requires a coordinate-sorted BAM "
+              "(header SO:coordinate): %s\n"
+              "Sort it once on local scratch, then rerun taxstats:\n"
+              "  samtools sort -@ 4 -m 1G -T /scratch/unicorn-sort "
+              "-o input.coord.bam input.bam\n"
+              "For a small unsorted BAM, explicitly use --allow-unsorted-ranks.\n",
+              fileq.a[i]);
+      unicorn_destroy(u);
+      u = NULL;
+      failed = 1;
+      continue;
+    }
+    if (nranks && opts.allow_unsorted_ranks && !coordinate_sorted)
+      fprintf(stderr,
+              "[unicorn::taxstats] WARNING: --allow-unsorted-ranks on %s "
+              "retains per-reference state across all ranks; large inputs "
+              "can consume substantial RAM and scratch space.\n",
+              fileq.a[i]);
     unicorn_set_output(u, nranks ? NULL : ofp);
 		clock_gettime(CLOCK_MONOTONIC, &stop);
 		ns = (stop.tv_sec - start.tv_sec) * 1000000000 + (stop.tv_nsec - start.tv_nsec);

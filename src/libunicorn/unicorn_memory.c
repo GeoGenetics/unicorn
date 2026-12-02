@@ -296,7 +296,8 @@ void unicorn_readset_free(unicorn_readset_t *set)
 }
 
 /* Merge exact identities for run-wide totals without reducing names to hashes. */
-int unicorn_readset_merge(unicorn_readset_t *destination, const unicorn_readset_t *source)
+int unicorn_readset_merge(unicorn_readset_t *destination, const unicorn_readset_t *source,
+                          const char *label)
 {
   if (!destination || !source || !!destination->ids != !!source->ids) return -1;
   if (destination == source) return 0;
@@ -305,8 +306,23 @@ int unicorn_readset_merge(unicorn_readset_t *destination, const unicorn_readset_
     kh_foreach(source->ids, k)
       if (unicorn_readset_add(destination, NULL, kh_key(source->ids, k)) < 0) return -1;
   } else {
-    kh_foreach(source->names, k)
+    uint64_t processed = 0, total = kh_size(source->names);
+    int report = VERBOSE;
+    struct timespec last = {0}, now;
+    if (report) clock_gettime(CLOCK_MONOTONIC, &last);
+    kh_foreach(source->names, k) {
       if (unicorn_readset_add(destination, kh_key(source->names, k), 0) < 0) return -1;
+      if (report && (++processed & 16383U) == 0) {
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (now.tv_sec - last.tv_sec >= 60) {
+          fprintf(stderr, "[unicorn::readset] %s: merged %"PRIu64"/%"PRIu64
+                          " names; union has %"PRIu64" distinct names\n",
+                  label ? label : "union", processed, total,
+                  unicorn_readset_size(destination));
+          last = now;
+        }
+      }
+    }
   }
   return 0;
 }

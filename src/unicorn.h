@@ -107,6 +107,8 @@ int64_t unicorn_getnfqueries(unicorn_t *u);
  * This function checks if the SAM/BAM file is sorted or grouped by query.
  */
 uint8_t unicorn_isqgrouped(unicorn_t *u);
+/** Return 1 when the input header declares coordinate sort order. */
+uint8_t unicorn_iscoordinate_sorted(unicorn_t *u);
 
 /****************************************************
 unicorn's BAM statistic computation interface

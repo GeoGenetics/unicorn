@@ -39,7 +39,8 @@ unicorn_readset_t *unicorn_readset_new(int grouped);
 uint64_t unicorn_readset_size(const unicorn_readset_t *set);
 int unicorn_readset_add(unicorn_readset_t *set, const char *name, uint64_t id);
 void unicorn_readset_free(unicorn_readset_t *set);
-int unicorn_readset_merge(unicorn_readset_t *destination, const unicorn_readset_t *source);
+int unicorn_readset_merge(unicorn_readset_t *destination, const unicorn_readset_t *source,
+                          const char *label);
 extern size_t unicorn_spill_threshold;
 int unicorn_memory_pressure(void);
 int unicorn_memory_pressure_now(void);

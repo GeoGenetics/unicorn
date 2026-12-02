@@ -129,3 +129,29 @@ remaining long rank and exact read-name unions before adding more workers.
 
 The timed server binaries predate the current local safeguard that checks RSS
 immediately before choosing the rank-worker count.
+
+## Non-coordinate multi-rank input — 2 December 2026
+
+A reported `--ranks family,genus,species` job spent days in read-name union
+after scanning a 14.7 GB BAM. A read-only check of the named input found
+`@HD SO:unknown`, despite `XRsorted` in its filename. The prior multi-rank
+implementation streamed and released reference coverage only for BAMs whose
+header declared `SO:coordinate`. With unknown or XR order it retained
+coverage and spatial observations separately for every rank until the scan
+ended. Its finalizer then merged each taxon's exact read names into both
+all-read and passing-read unions. These are hash sets with full-string
+equality, not linear name lists; disk-backed random probes can nevertheless
+be very slow. When the soft memory threshold was reached, rank finalization
+selected one worker, which is consistent with the reported single active
+core. The process measurements and stack samples were supplied by the user;
+we independently checked the source path and BAM header.
+
+Multi-rank taxstats now requires a coordinate-sorted header by default and
+rejects other orders before scanning alignments. `--allow-unsorted-ranks`
+retains the previous behavior for deliberate small-file use and prints a
+resource warning. `--verbose` reports periodic scan and read-name merge
+progress, as well as rank starts/completions. This guard prevents the slow
+path being selected accidentally; it does not make non-coordinate processing
+bounded-memory. Coordinate-sorted one-pass multi-rank output and separate
+single-rank output have byte-identical decoded statistics and read-length
+tables in the regression fixture and prior real-BAM comparisons.
