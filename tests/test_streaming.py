@@ -292,6 +292,8 @@ static uint64_t observed_rss(void) {
 static int check_readunion(int passing_first) {
  const char *collision_a="read79b3d9f3f6a4854a";
  const char *collision_b="reade1b024b95172fb60";
+ if(kh_hash_str(collision_a)!=kh_hash_str(collision_b) ||
+    strcmp(collision_a,collision_b)==0)return 11;
  const char *passing[]={"shared",collision_a,"passing_only"};
  const char *rejected[]={"shared",collision_b,"rejected_only"};
  unicorn_readunion_t *all=unicorn_readunion_new();

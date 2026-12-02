@@ -218,7 +218,12 @@ int unicorn_record_read(FILE *fp, bam1_t *b)
 /* Full names resolve hash collisions exactly. Stable arenas allow the name
  * table and the strings themselves to spill without dangling string pointers. */
 KHASHL_SET_INIT(static, exact_names_t, exact_names, const char *, kh_hash_str, kh_eq_str)
-KHASHL_MAP_INIT(static, exact_status_t, exact_status, const char *, uint8_t, kh_hash_str, kh_eq_str)
+KHASHL_CMAP_INIT(static, exact_status_t, exact_status, const char *, uint8_t, kh_hash_str, kh_eq_str)
+/* The cached-map macro omits init2; retain the managed spill allocator. */
+static exact_status_t *exact_status_init2(void *km)
+{
+  return exact_status_cm_init2(km);
+}
 typedef struct name_chunk {
   struct name_chunk *next;
   char *data;
