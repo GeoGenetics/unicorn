@@ -206,3 +206,31 @@ cached-hash build improved the small pilot but does not yet resolve the
 large-family bottleneck or establish completion on the full BAM. Further
 work needs an exact bounded-memory merge and then limits on per-taxon state;
 `--memory-limit` remains a soft RSS threshold.
+
+## Independent hash for the run-wide union — 2 December 2026
+
+The per-taxon read sets are visited in their hash-bucket order. The earlier
+run-wide map used the same hash and bucket mapping. Early names from a large
+taxon set therefore entered a narrow range of destination buckets, creating
+long linear-probing clusters even when the names' hashes were broadly
+distributed. Caching hashes reduced string comparisons but did not remove
+this insertion-order effect. The run-wide map now applies an additional
+32-bit mixing step to its hash. It still compares complete read names when
+hashes match, so collisions cannot merge distinct reads.
+
+On the same 5,569,964-alignment server subset, the mixed-hash build took
+49.03 seconds total wall time versus 82.41 seconds for cached hashes alone;
+rank finalization took 2.263 versus 25.393 seconds. All six decoded BGZF
+tables and printed read totals matched exactly. These were one run per build
+on a shared host.
+
+On a 27,855,731-alignment coordinate subset, the mixed-hash build completed
+all three ranks in 4:25.49 wall time, with 13.972 seconds of concurrent rank
+finalization. Family, genus and species finalization took 5.0, 10.4 and
+14.0 seconds individually. The earlier two builds were stopped during family
+finalization, so their censored elapsed times are not comparable total
+runtimes. Peak RSS of the completed run was about 46.6 GiB. This larger test
+clears the observed family-merge stall but does not validate the full 14.7 GB
+BAM, the private production accession map, or operation above 1 TB. Per-taxon
+read sets and metrics still grow with data, and `--memory-limit` is not a hard
+RSS cap.

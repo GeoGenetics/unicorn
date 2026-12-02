@@ -12,6 +12,9 @@
 - Cache each run-wide read-name hash so hash-table probes compare complete
   names only when hashes match; distinct names with colliding hashes remain
   distinct.
+- Mix the run-wide read-name hash independently from per-taxon read sets.
+  This avoids probe clustering when taxon sets are visited in hash-bucket
+  order, while retaining full-name equality and exact counts.
 - Replace outdated README command transcripts with runnable filtering,
   reference-statistics, one-rank and all-ranks examples; clarify output files
   and the difference between distinct reads and taxon associations.
