@@ -155,3 +155,30 @@ path being selected accidentally; it does not make non-coordinate processing
 bounded-memory. Coordinate-sorted one-pass multi-rank output and separate
 single-rank output have byte-identical decoded statistics and read-length
 tables in the regression fixture and prior real-BAM comparisons.
+
+## Explicit memory limit and one-pass name union — 2 December 2026
+
+An explicit `--memory-limit` previously did not prevent individual buffers
+of at least 64 MiB from being mapped to scratch while RSS was well below the
+requested limit. Managed arrays and read-name arenas now use RAM until
+measured or projected RSS pressure; the default behavior without a limit
+is unchanged. This reduces unnecessary scratch writes but does not impose
+a hard memory ceiling.
+
+Run-wide exact read totals previously merged each taxon's names into separate
+all-read and passing-read sets. A single exact map now records whether each
+name appeared in any passing taxon. The same read can still appear in several
+taxon rows, and its run-wide passed count remains one if any of those taxa
+passes filtering. Per-taxon statistics and the single-rank XR route retain
+their existing logic.
+
+On a deterministic 5,569,964-alignment coordinate subset of
+`LV7008891585`, one Dandy-07 run per build with four threads and
+`--memory-limit 196608M` took 4:17.24 (allocator-only) and 2:55.35
+(allocator plus one-pass union). Rank finalization fell from 207.99 to
+124.63 seconds; the three-rank scan took 38.92 and 39.88 seconds.
+All six decoded BGZF statistics and read-length outputs matched exactly.
+Peak RSS was about 9.8 GiB for both. The host was shared and each build
+ran once, so these observed times are a pilot, not a general speedup claim.
+The full 14.7 GB BAM has not completed with the new build; neither this
+sample nor the earlier larger validation sample certifies 1 TB operation.

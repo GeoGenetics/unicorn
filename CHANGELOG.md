@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Require a coordinate-sorted BAM for multi-rank taxstats by default, with an
+  explicit small-file override and scan/finalization progress under `--verbose`.
+- Honor an explicit `--memory-limit` before spilling managed arrays and exact
+  read-name arenas; the no-limit 64 MiB behavior remains the default.
+- Merge run-wide exact read names once per taxonomic rank, marking whether
+  each name occurs in any passing taxon. This retains distinct-read counts
+  while avoiding a second global merge.
 - Replace outdated README command transcripts with runnable filtering,
   reference-statistics, one-rank and all-ranks examples; clarify output files
   and the difference between distinct reads and taxon associations.
