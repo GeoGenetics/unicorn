@@ -212,18 +212,12 @@ static void tax_lengths(const taxstat_t *ts)
 }
 static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
 {
-  char all_label[32], passed_label[32];
-  snprintf(all_label, sizeof(all_label), "%s/all", rank ? rank : "assigned");
-  snprintf(passed_label, sizeof(passed_label), "%s/passed", rank ? rank : "assigned");
+  char union_label[32];
+  snprintf(union_label, sizeof(union_label), "%s/union", rank ? rank : "assigned");
   taxmap_t *taxmap = (taxmap_t *)stats->__map;
   uint64_t _falns  = 0, _frefs = 0;;
-  unicorn_readset_t *treadset = unicorn_readset_new(0);
-  unicorn_readset_t *freadset = unicorn_readset_new(0);
-  if (!treadset || !freadset) {
-    unicorn_readset_free(treadset);
-    unicorn_readset_free(freadset);
-    return -1;
-  }
+  unicorn_readunion_t *reads = unicorn_readunion_new();
+  if (!reads) return -1;
   int32q_t rmq;
   kv_init(rmq);
   khint_t ktax, kref;
@@ -250,16 +244,16 @@ static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
         last_report = now.tv_sec;
       }
     }
-    /* Union taxon names once at finalization instead of probing a second
-     * run-wide name set on every alignment. */
-    if (unicorn_readset_merge(treadset,taxstat.readset,all_label)) {
-      unicorn_readset_free(treadset);
-      unicorn_readset_free(freadset);
+    int rejected = (unicorn_readset_size(taxstat.readset) < stats->minnreads) ||
+                   (taxstat.alnani_mean < stats->minmani);
+    /* A passing taxon sets a flag on each exact run-wide read name. */
+    if (unicorn_readunion_merge(reads, taxstat.readset, !rejected,
+                                union_label)) {
+      unicorn_readunion_free(reads);
       kv_destroy(rmq);
       return -1;
     }
-    if ( (unicorn_readset_size(taxstat.readset) < stats->minnreads) ||
-          (taxstat.alnani_mean < stats->minmani) ) { //filter out
+    if (rejected) { //filter out
         unicorn_readset_free(taxstat.readset);
         taxrefmap_free(taxstat.refmap);
         unicorn_mem_free(&unicorn_spill_threshold, taxstat.a_ani.a);
@@ -280,13 +274,8 @@ static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
     }
     taxstat.duplicity = (float)kh_size(taxstat.camex)/(float)nkmers;
     _falns  += taxstat.nalns;
-    // Union complete names for exact run-wide totals.
-    if (unicorn_readset_merge(freadset, taxstat.readset, passed_label)) {
-      unicorn_readset_free(treadset); unicorn_readset_free(freadset);
-      kv_destroy(rmq); return -1;
-    }
     if (tax_medians(&taxstat)) {
-      unicorn_readset_free(treadset); unicorn_readset_free(freadset);
+      unicorn_readunion_free(reads);
       kv_destroy(rmq); return -1;
     }
     if (taxstat.a_ani.n) {
@@ -308,7 +297,7 @@ static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
       _tdepth += _taxrefcoverage(events, kh_val(refmap, kref).REFLEN, &covstats);
       if (tax_reference(&taxstat, &covstats, kh_val(refmap,kref).REFLEN, &kh_val(refmap,kref).spatial)) {
         kh_val(taxmap, ktax) = taxstat;
-        unicorn_readset_free(treadset); unicorn_readset_free(freadset);
+        unicorn_readunion_free(reads);
         kv_destroy(rmq); return -1;
       }
       _tcov += covstats.covbases;
@@ -337,12 +326,11 @@ static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
     uint64_t ns = (stop.tv_sec - start.tv_sec) * 1000000000 + (stop.tv_nsec - start.tv_nsec);
     fprintf(stderr, "\t%f seconds\n", (double)ns/1000000000.f);
   }
-  stats->_nreads = unicorn_readset_size(treadset);
-  stats->_nfreads = unicorn_readset_size(freadset);
+  stats->_nreads = unicorn_readunion_size(reads);
+  stats->_nfreads = unicorn_readunion_passed(reads);
   stats->_nfrefs = _frefs;
   stats->_nfalns  = _falns;
-  unicorn_readset_free(treadset);
-  unicorn_readset_free(freadset);
+  unicorn_readunion_free(reads);
   return 0;
 }
 

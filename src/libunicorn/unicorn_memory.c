@@ -218,6 +218,7 @@ int unicorn_record_read(FILE *fp, bam1_t *b)
 /* Full names resolve hash collisions exactly. Stable arenas allow the name
  * table and the strings themselves to spill without dangling string pointers. */
 KHASHL_SET_INIT(static, exact_names_t, exact_names, const char *, kh_hash_str, kh_eq_str)
+KHASHL_MAP_INIT(static, exact_status_t, exact_status, const char *, uint8_t, kh_hash_str, kh_eq_str)
 typedef struct name_chunk {
   struct name_chunk *next;
   char *data;
@@ -248,10 +249,10 @@ uint64_t unicorn_readset_size(const unicorn_readset_t *set)
   return !set ? 0 : set->ids ? kh_size(set->ids) : kh_size(set->names);
 }
 
-static char *arena_name(unicorn_readset_t *set, const char *name)
+static char *arena_name(name_chunk_t **chunks, size_t *heap_bytes, const char *name)
 {
   size_t length = strlen(name) + 1;
-  name_chunk_t *chunk = set->chunks;
+  name_chunk_t *chunk = *chunks;
   if (!chunk || length > chunk->capacity - chunk->used) {
     size_t capacity = chunk ? chunk->capacity * 2 : 256;
     if (capacity > (1ULL<<20)) capacity = 1ULL<<20;
@@ -263,7 +264,7 @@ static char *arena_name(unicorn_readset_t *set, const char *name)
     int default_policy = !rss_limit || pressure < 0;
     if (pressure > 0 || (default_policy &&
         (capacity > unicorn_spill_threshold ||
-         set->heap_bytes > unicorn_spill_threshold - capacity))) {
+         *heap_bytes > unicorn_spill_threshold - capacity))) {
       size_t minimum = pressure > 0 ? (64ULL<<10) : (64ULL<<20);
       if (chunk->capacity < minimum) chunk->capacity = minimum;
       FILE *file = unicorn_tmpfile();
@@ -276,9 +277,9 @@ static char *arena_name(unicorn_readset_t *set, const char *name)
     } else {
       chunk->data = malloc(capacity);
       if (!chunk->data) { free(chunk); return NULL; }
-      set->heap_bytes += capacity;
+      *heap_bytes += capacity;
     }
-    chunk->next = set->chunks; set->chunks = chunk;
+    chunk->next = *chunks; *chunks = chunk;
   }
   char *result = chunk->data + chunk->used;
   memcpy(result, name, length); chunk->used += length;
@@ -296,23 +297,27 @@ int unicorn_readset_add(unicorn_readset_t *set, const char *name, uint64_t id)
   }
   if (exact_names_get(set->names, name) != kh_end(set->names)) return 0;
   if (kh_size(set->names) >= (3ULL<<29)) return -1;
-  char *stored = arena_name(set, name);
+  char *stored = arena_name(&set->chunks, &set->heap_bytes, name);
   if (!stored) return -1;
   exact_names_put(set->names, stored, &absent);
   return absent < 0 ? -1 : absent;
 }
 
-void unicorn_readset_free(unicorn_readset_t *set)
+static void free_name_chunks(name_chunk_t *chunk)
 {
-  if (!set) return;
-  u64set_destroy(set->ids); exact_names_destroy(set->names);
-  name_chunk_t *chunk = set->chunks;
   while (chunk) {
     name_chunk_t *next = chunk->next;
     if (chunk->mapped) munmap(chunk->data, chunk->capacity);
     else free(chunk->data);
     free(chunk); chunk = next;
   }
+}
+
+void unicorn_readset_free(unicorn_readset_t *set)
+{
+  if (!set) return;
+  u64set_destroy(set->ids); exact_names_destroy(set->names);
+  free_name_chunks(set->chunks);
   free(set);
 }
 
@@ -342,6 +347,94 @@ int unicorn_readset_merge(unicorn_readset_t *destination, const unicorn_readset_
                   unicorn_readset_size(destination));
           last = now;
         }
+      }
+    }
+  }
+  return 0;
+}
+
+/* One exact run-wide name table records whether any passing taxon contains a
+ * read. Taxon readsets remain unchanged and can be released independently. */
+struct unicorn_readunion {
+  exact_status_t *names;
+  name_chunk_t *chunks;
+  size_t heap_bytes;
+  uint64_t passed;
+};
+
+unicorn_readunion_t *unicorn_readunion_new(void)
+{
+  unicorn_readunion_t *union_names = calloc(1, sizeof(*union_names));
+  if (!union_names) return NULL;
+  union_names->names = exact_status_init2(&unicorn_spill_threshold);
+  if (!union_names->names) { free(union_names); return NULL; }
+  return union_names;
+}
+
+void unicorn_readunion_free(unicorn_readunion_t *union_names)
+{
+  if (!union_names) return;
+  exact_status_destroy(union_names->names);
+  free_name_chunks(union_names->chunks);
+  free(union_names);
+}
+
+uint64_t unicorn_readunion_size(const unicorn_readunion_t *union_names)
+{
+  return union_names ? kh_size(union_names->names) : 0;
+}
+
+uint64_t unicorn_readunion_passed(const unicorn_readunion_t *union_names)
+{
+  return union_names ? union_names->passed : 0;
+}
+
+static int readunion_add(unicorn_readunion_t *union_names, const char *name,
+                         int passes)
+{
+  khint_t k = exact_status_get(union_names->names, name);
+  if (k != kh_end(union_names->names)) {
+    if (passes && !kh_val(union_names->names, k)) {
+      kh_val(union_names->names, k) = 1;
+      ++union_names->passed;
+    }
+    return 0;
+  }
+  if (kh_size(union_names->names) >= (3ULL<<29)) return -1;
+  char *stored = arena_name(&union_names->chunks, &union_names->heap_bytes,
+                            name);
+  if (!stored) return -1;
+  int absent;
+  k = exact_status_put(union_names->names, stored, &absent);
+  if (absent < 0) return -1;
+  if (absent) kh_val(union_names->names, k) = 0;
+  if (passes && !kh_val(union_names->names, k)) {
+    kh_val(union_names->names, k) = 1;
+    ++union_names->passed;
+  }
+  return 0;
+}
+
+int unicorn_readunion_merge(unicorn_readunion_t *union_names,
+                            const unicorn_readset_t *source, int passes,
+                            const char *label)
+{
+  if (!union_names || !source || source->ids) return -1;
+  uint64_t processed = 0, total = kh_size(source->names);
+  int report = VERBOSE;
+  struct timespec last = {0}, now;
+  if (report) clock_gettime(CLOCK_MONOTONIC, &last);
+  khint_t k;
+  kh_foreach(source->names, k) {
+    if (readunion_add(union_names, kh_key(source->names, k), passes)) return -1;
+    if (report && (++processed & 16383U) == 0) {
+      clock_gettime(CLOCK_MONOTONIC, &now);
+      if (now.tv_sec - last.tv_sec >= 60) {
+        fprintf(stderr, "[unicorn::readset] %s: merged %"PRIu64"/%"PRIu64
+                        " names; union has %"PRIu64" distinct, %"PRIu64" passed\n",
+                label ? label : "union", processed, total,
+                unicorn_readunion_size(union_names), union_names->passed);
+        last = now;
       }
     }
   }

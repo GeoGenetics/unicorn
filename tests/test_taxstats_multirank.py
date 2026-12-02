@@ -178,6 +178,7 @@ class ExactMultiRank(unittest.TestCase):
                      ("xr_unknown", xr_variants["unknown"], 1, ("--allow-unsorted-ranks",)),
                      ("xr_unsorted", xr_variants["unsorted"], 1, ("--allow-unsorted-ranks",)),
                      ("threshold", coordinate, 3, ()),
+                     ("threshold_spill", coordinate, 3, ("--memory-limit", "1M")),
                      ("spill", coordinate, 1, ("--memory-limit", "1M")))
             for label, source, minreads, extra in cases:
                 with self.subTest(source=label):
@@ -189,8 +190,19 @@ class ExactMultiRank(unittest.TestCase):
                     if label == "coord":
                         self.assertIn("scan complete:", result.stderr)
                         self.assertIn("rank finalization using", result.stderr)
-                    if label == "spill":
+                    if label in ("spill", "threshold_spill"):
                         self.assertIn("(1 worker)", result.stderr)
+                    if label.startswith("threshold"):
+                        # Shared reads remain passed if any taxon passes.
+                        # Two distinct colliding names straddle the species filter.
+                        # A reference assigned above the requested rank
+                        # remains under its original taxid in the run total.
+                        for rank, passed, total in (("family", 7, 8),
+                                                    ("genus", 6, 8),
+                                                    ("species", 5, 8)):
+                            self.assertRegex(
+                                result.stderr,
+                                rf"\t{rank}: \d+/\d+ alignments, {passed}/{total} reads passed")
                     for rank in RANKS:
                         # Direct runs use coordinate order because the XR tags
                         # in the second fixture encode genus, not this rank.
@@ -258,6 +270,11 @@ class ExactMultiRank(unittest.TestCase):
                 for suffix in (".tsv.gz", ".readlengths.tsv.gz"):
                     normal = p / f"combined-coord.{rank}{suffix}"
                     pressure = p / f"combined-spill.{rank}{suffix}"
+                    with gzip.open(normal, "rb") as normal_fp, \
+                         gzip.open(pressure, "rb") as pressure_fp:
+                        self.assertEqual(normal_fp.read(), pressure_fp.read())
+                    normal = p / f"combined-threshold.{rank}{suffix}"
+                    pressure = p / f"combined-threshold_spill.{rank}{suffix}"
                     with gzip.open(normal, "rb") as normal_fp, \
                          gzip.open(pressure, "rb") as pressure_fp:
                         self.assertEqual(normal_fp.read(), pressure_fp.read())

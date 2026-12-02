@@ -289,11 +289,43 @@ static uint64_t observed_rss(void) {
  return ok && page>0 ? (uint64_t)resident*(uint64_t)page : 0;
 #endif
 }
+static int check_readunion(int passing_first) {
+ const char *collision_a="read79b3d9f3f6a4854a";
+ const char *collision_b="reade1b024b95172fb60";
+ const char *passing[]={"shared",collision_a,"passing_only"};
+ const char *rejected[]={"shared",collision_b,"rejected_only"};
+ unicorn_readunion_t *all=unicorn_readunion_new();
+ if(!all)return 1;
+ for(int order=0;order<2;++order) {
+  int passes=(order==0)==passing_first;
+  unicorn_readset_t *source=unicorn_readset_new(0);
+  if(!source)return 2;
+  const char **items=passes ? passing : rejected;
+  for(int i=0;i<3;++i)if(unicorn_readset_add(source,items[i],0)!=1)return 3;
+  if(unicorn_readunion_merge(all,source,passes,"fixture"))return 4;
+  unicorn_readset_free(source);
+  if(order==0 && (unicorn_readunion_size(all)!=3 ||
+                  unicorn_readunion_passed(all)!=(passes ? 3 : 0)))return 5;
+ }
+ if(unicorn_readunion_size(all)!=5 || unicorn_readunion_passed(all)!=3)return 6;
+ /* Repeat lookups after both source arenas have been freed. */
+ unicorn_readset_t *again=unicorn_readset_new(0);
+ if(!again)return 7;
+ if(unicorn_readset_add(again,"shared",0)!=1 ||
+    unicorn_readset_add(again,collision_a,0)!=1 ||
+    unicorn_readset_add(again,collision_b,0)!=1)return 8;
+ if(unicorn_readunion_merge(all,again,0,"fixture"))return 9;
+ unicorn_readset_free(again);
+ if(unicorn_readunion_size(all)!=5 || unicorn_readunion_passed(all)!=3)return 10;
+ unicorn_readunion_free(all);
+ return 0;
+}
 int main(void) {
  unicorn_t u={0}; u.values.nread=(1ULL<<33)+7; u.values.nfread=(1ULL<<32)+9;
  if(unicorn_getnqueries(&u)!=8589934599LL || unicorn_getnfqueries(&u)!=4294967305LL) return 1;
  readhist_t hist={0}; hist.n=1;hist.lengths[0]=100;hist.counts[0]=1ULL<<33;
  if(readhist_median(&hist,1ULL<<33)!=100 || readhist_mode(&hist)!=100) return 2;
+ if(check_readunion(0) || check_readunion(1))return 38;
  unicorn_spill_threshold=128;
  for(int round=0;round<10;round++) {
   unsigned char *p=unicorn_mem_alloc(&unicorn_spill_threshold,64,1);

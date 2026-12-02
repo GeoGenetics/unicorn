@@ -35,12 +35,20 @@ SOFTWARE.
 #include <htslib/bgzf.h>
 
 typedef struct unicorn_readset unicorn_readset_t;
+typedef struct unicorn_readunion unicorn_readunion_t;
 unicorn_readset_t *unicorn_readset_new(int grouped);
 uint64_t unicorn_readset_size(const unicorn_readset_t *set);
 int unicorn_readset_add(unicorn_readset_t *set, const char *name, uint64_t id);
 void unicorn_readset_free(unicorn_readset_t *set);
 int unicorn_readset_merge(unicorn_readset_t *destination, const unicorn_readset_t *source,
                           const char *label);
+unicorn_readunion_t *unicorn_readunion_new(void);
+void unicorn_readunion_free(unicorn_readunion_t *union_names);
+uint64_t unicorn_readunion_size(const unicorn_readunion_t *union_names);
+uint64_t unicorn_readunion_passed(const unicorn_readunion_t *union_names);
+int unicorn_readunion_merge(unicorn_readunion_t *union_names,
+                            const unicorn_readset_t *source, int passes,
+                            const char *label);
 extern size_t unicorn_spill_threshold;
 int unicorn_memory_pressure(void);
 int unicorn_memory_pressure_now(void);
