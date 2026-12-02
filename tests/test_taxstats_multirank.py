@@ -3,6 +3,7 @@
 import csv
 import gzip
 import math
+import re
 import subprocess
 import tempfile
 import unittest
@@ -129,21 +130,26 @@ class ExactMultiRank(unittest.TestCase):
             run("samtools", "sort", "-o", coordinate, sam)
             run("samtools", "sort", "-t", "XR", "-o", xr_sorted, sam)
             xr_header = run("samtools", "view", "-H", xr_sorted).stdout
-            self.assertIn("SS:unsorted:XR:coordinate", xr_header)
-            # Some XR-sorted files report SO:unknown rather than the
-            # SO:unsorted value emitted by the local samtools version.
-            unknown_header = p / "xr-unknown-header.sam"
-            unknown_header.write_text(xr_header.replace("SO:unsorted", "SO:unknown", 1))
-            xr_unknown = p / "xr-unknown.bam"
-            with xr_unknown.open("wb") as fp:
-                subprocess.run(["samtools", "reheader", "-P", str(unknown_header),
-                                str(xr_sorted)], stdout=fp, stderr=subprocess.PIPE,
-                               check=True, timeout=120)
-            self.assertIn("SO:unknown", run("samtools", "view", "-H", xr_unknown).stdout)
+            # samtools releases can label tag-sorted output as either
+            # SO:unknown or SO:unsorted. Exercise both declared orders.
+            self.assertRegex(xr_header, r"(?m)^@HD\t[^\n]*\tSO:(unknown|unsorted)(\t|$)")
+            xr_variants = {}
+            for sort_order in ("unknown", "unsorted"):
+                header_file = p / f"xr-{sort_order}-header.sam"
+                header_file.write_text(re.sub(r"(?m)(?<=\t)SO:[^\t\n]+",
+                                              f"SO:{sort_order}", xr_header, count=1))
+                variant = p / f"xr-{sort_order}.bam"
+                with variant.open("wb") as fp:
+                    subprocess.run(["samtools", "reheader", "-P", str(header_file),
+                                    str(xr_sorted)], stdout=fp, stderr=subprocess.PIPE,
+                                   check=True, timeout=120)
+                self.assertIn(f"SO:{sort_order}",
+                              run("samtools", "view", "-H", variant).stdout)
+                xr_variants[sort_order] = variant
             base = [UNICORN, "taxstats", "--acc2tax", acc,
                     "--names", names, "--nodes", nodes]
 
-            for label, source in (("xr", xr_sorted), ("unknown", xr_unknown)):
+            for label, source in xr_variants.items():
                 with self.subTest(rejected_header=label):
                     rejected_stem = p / f"rejected-{label}.tsv"
                     rejected = subprocess.run(
@@ -169,7 +175,8 @@ class ExactMultiRank(unittest.TestCase):
 
             cases = (("coord", coordinate, 1, ("--verbose",)),
                      ("xr", xr_sorted, 1, ("--allow-unsorted-ranks",)),
-                     ("xr_unknown", xr_unknown, 1, ("--allow-unsorted-ranks",)),
+                     ("xr_unknown", xr_variants["unknown"], 1, ("--allow-unsorted-ranks",)),
+                     ("xr_unsorted", xr_variants["unsorted"], 1, ("--allow-unsorted-ranks",)),
                      ("threshold", coordinate, 3, ()),
                      ("spill", coordinate, 1, ("--memory-limit", "1M")))
             for label, source, minreads, extra in cases:
