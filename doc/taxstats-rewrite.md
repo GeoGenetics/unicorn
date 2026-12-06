@@ -57,9 +57,9 @@ in [paired results](benchmarks/taxstats-rewrite-20261206-pairs.json).
 
 All 30 decoded statistics and read-length table comparisons matched exactly
 across the five pairs; the [digest manifest](benchmarks/taxstats-rewrite-20261206-decoded.tsv)
-records each comparison. One additional run of the final code after the
-short-read and allocation fixes also matched all six decoded tables.
-The final build passed 46 repository tests, including exact QNAME collisions,
+records each comparison. One additional run after the short-read fix also
+matched all six decoded tables. The final build against the unmodified klib
+submodule passed 46 repository tests, including exact QNAME collisions,
 read names shared across taxa and ranks, first-observation read lengths,
 low-memory spilling, and reads shorter than `-k`.
 
