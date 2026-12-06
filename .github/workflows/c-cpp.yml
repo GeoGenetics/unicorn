@@ -2,7 +2,7 @@ name: C/C++ CI
 
 on:
   push:
-    branches: [ "unicorn", "dev2" ]
+    branches: [ "unicorn", "dev2", "dev2_rewrite" ]
   pull_request:
     branches: [ "unicorn", "dev2" ]
 
