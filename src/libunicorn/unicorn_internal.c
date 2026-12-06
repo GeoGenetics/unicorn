@@ -115,6 +115,7 @@ static void taxmap_free(taxmap_t *map)
       unicorn_readset_free(v.readset);
     unicorn_mem_free(&unicorn_spill_threshold, v.a_ani.a);
 		lint2int_destroy(v.camex);
+    u64set_destroy(v.camex_set);
   }
   taxmap_destroy(map);
 }

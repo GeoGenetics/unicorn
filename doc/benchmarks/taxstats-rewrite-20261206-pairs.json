@@ -1,0 +1,72 @@
+[
+  {
+    "pair": 1,
+    "baseline_wall_seconds": 30.50505749997683,
+    "rewrite_wall_seconds": 28.078509125043638,
+    "baseline_cpu_seconds": 34.603756,
+    "rewrite_cpu_seconds": 31.832807,
+    "baseline_peak_rss_bytes": 3624460288,
+    "rewrite_peak_rss_bytes": 2845118464,
+    "baseline_scan_seconds": 21.243,
+    "rewrite_scan_seconds": 19.367,
+    "baseline_finalization_seconds": 1.16,
+    "rewrite_finalization_seconds": 0.931,
+    "decoded_output_equal": true
+  },
+  {
+    "pair": 2,
+    "baseline_wall_seconds": 31.091259959037416,
+    "rewrite_wall_seconds": 29.484210750088096,
+    "baseline_cpu_seconds": 35.1857,
+    "rewrite_cpu_seconds": 33.359076,
+    "baseline_peak_rss_bytes": 3447615488,
+    "rewrite_peak_rss_bytes": 2822443008,
+    "baseline_scan_seconds": 21.73,
+    "rewrite_scan_seconds": 19.722,
+    "baseline_finalization_seconds": 1.182,
+    "rewrite_finalization_seconds": 0.943,
+    "decoded_output_equal": true
+  },
+  {
+    "pair": 3,
+    "baseline_wall_seconds": 31.263370707980357,
+    "rewrite_wall_seconds": 28.595192167093046,
+    "baseline_cpu_seconds": 35.380744,
+    "rewrite_cpu_seconds": 32.368709,
+    "baseline_peak_rss_bytes": 3520172032,
+    "rewrite_peak_rss_bytes": 2808979456,
+    "baseline_scan_seconds": 21.752,
+    "rewrite_scan_seconds": 19.61,
+    "baseline_finalization_seconds": 1.175,
+    "rewrite_finalization_seconds": 0.935,
+    "decoded_output_equal": true
+  },
+  {
+    "pair": 4,
+    "baseline_wall_seconds": 30.76768033299595,
+    "rewrite_wall_seconds": 29.10524958302267,
+    "baseline_cpu_seconds": 34.886991,
+    "rewrite_cpu_seconds": 32.909884,
+    "baseline_peak_rss_bytes": 3618783232,
+    "rewrite_peak_rss_bytes": 2823704576,
+    "baseline_scan_seconds": 21.541,
+    "rewrite_scan_seconds": 19.92,
+    "baseline_finalization_seconds": 1.169,
+    "rewrite_finalization_seconds": 0.932,
+    "decoded_output_equal": true
+  },
+  {
+    "pair": 5,
+    "baseline_wall_seconds": 30.94077670900151,
+    "rewrite_wall_seconds": 27.95759441703558,
+    "baseline_cpu_seconds": 35.039481,
+    "rewrite_cpu_seconds": 31.710962000000002,
+    "baseline_peak_rss_bytes": 3569782784,
+    "rewrite_peak_rss_bytes": 2897121280,
+    "baseline_scan_seconds": 21.626,
+    "rewrite_scan_seconds": 19.167,
+    "baseline_finalization_seconds": 1.172,
+    "rewrite_finalization_seconds": 0.932,
+    "decoded_output_equal": true
+  }
+]

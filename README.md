@@ -271,6 +271,9 @@ large BAM. Schedule independent samples in parallel only when memory and
 scratch space allow. See the measured
 [taxstats performance notes](doc/taxstats-optimization.md#large-bam-cpu-scaling-and-median-selection--24-november-2026).
 
+The experimental `dev2_rewrite` branch and its matched-output benchmark are
+described in [taxstats rewrite notes](doc/taxstats-rewrite.md).
+
 ### taxstats: all observed ranks
 
 Use this when you want a path from each accession-assigned taxid to the root.
