@@ -42,6 +42,52 @@ def length_table(path):
 
 
 class ExactMultiRank(unittest.TestCase):
+    def test_xr_single_rank_exact_union_with_rejected_overlap(self):
+        with tempfile.TemporaryDirectory(prefix="unicorn-xr-union-") as td:
+            p = Path(td)
+            names = p / "names.dmp"
+            nodes = p / "nodes.dmp"
+            acc = p / "accessions.tsv"
+            nodes.write_text("1\t|\t1\t|\tno rank\t|\n" +
+                             "".join(f"{taxid}\t|\t1\t|\tgenus\t|\n"
+                                     for taxid in (2, 3, 4)))
+            names.write_text("".join(f"{taxid}\t|\tgenus{taxid}\t|\t\t|\tscientific name\t|\n"
+                                     for taxid in (1, 2, 3, 4)))
+            acc.write_text("accession\taccession.version\ttaxid\tgi\n" +
+                           "".join(f"ref{taxid}\tref{taxid}\t{taxid}\t0\n"
+                                   for taxid in (2, 3, 4)))
+            # The two distinct collision names must remain distinct, while
+            # 'shared' passes because one of its taxa passes the threshold.
+            collision_a = "read79b3d9f3f6a4854a"
+            collision_b = "reade1b024b95172fb60"
+            records = (("shared", 2, 1), (collision_a, 2, 101),
+                       ("shared", 3, 1), (collision_b, 4, 1))
+            body = "".join(f"{name}\t0\tref{taxid}\t{pos}\t60\t50M\t*\t0\t0\t"
+                           f"{'ACGT' * 12}AC\t{'I' * 50}\tNM:i:0\tXR:i:{taxid}\n"
+                           for name, taxid, pos in records)
+            sq = "".join(f"@SQ\tSN:ref{taxid}\tLN:1000\n" for taxid in (2, 3, 4))
+            outputs = []
+            for label, hd in (("xr", "@HD\tVN:1.6\tSO:unsorted\tSS:unsorted:XR:\n"),
+                              ("coord", "@HD\tVN:1.6\tSO:coordinate\n")):
+                sam = p / f"{label}.sam"
+                sam.write_text(hd + sq + body)
+                stem = p / f"{label}.tsv"
+                result = run(UNICORN, "taxstats", "-b", sam,
+                             "--names", names, "--nodes", nodes,
+                             "--acc2tax", acc, "--rank", "genus",
+                             "--minreads", "2", "--outstat", stem)
+                self.assertIn("3 reads, 2 passed filters", result.stderr)
+                outputs.append(stem.with_suffix(".tsv.gz"))
+            with gzip.open(outputs[0], "rb") as xr, gzip.open(outputs[1], "rb") as coord:
+                self.assertEqual(xr.read(), coord.read())
+            length_paths = [path.with_name(path.name.replace(".tsv.gz", ".readlengths.tsv.gz"))
+                            for path in outputs]
+            with gzip.open(length_paths[0], "rb") as xr, gzip.open(length_paths[1], "rb") as coord:
+                self.assertEqual(xr.read(), coord.read())
+            columns, rows = tax_table(outputs[0])
+            self.assertEqual(set(rows), {"2"})
+            self.assertEqual(int(rows["2"]["ts_nreads"]), 2)
+
     def test_rejects_invalid_rank_lists_and_option_conflicts(self):
         with tempfile.TemporaryDirectory(prefix="unicorn-multirank-opts-") as td:
             p = Path(td)

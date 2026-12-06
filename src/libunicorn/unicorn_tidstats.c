@@ -50,8 +50,7 @@ typedef struct  pipeline {
   unicorn_stat_t *stats;
   utax_t *utax;
   void *forpool;
-	unicorn_readset_t *treadset;
-  unicorn_readset_t *freadset;
+  unicorn_readunion_t *reads;
   int failed;
 } pipeline_t;
 
@@ -1222,16 +1221,16 @@ static void *_taxstats_pipeline(void *data, int step, void *in)
         // Accumulate global stats
         stats->_nreads += unicorn_readset_size(ts->readset);
         stats->_nrefs  += ts->nrefs;
-				// Accumulate run-wide totals (unique reads)
-        if (unicorn_readset_merge(p->treadset, ts->readset, "all")) p->failed = 1;
-        // Accumulate "passed filters" (same criteria as _taxmapstats)
-        if (ts->readset &&
-            unicorn_readset_size(ts->readset) >= stats->minnreads &&
-            ts->alnani_mean >= stats->minmani) {
+        /* One exact union counts all names and marks names in passing taxa. */
+        int passes = ts->readset &&
+                     unicorn_readset_size(ts->readset) >= stats->minnreads &&
+                     ts->alnani_mean >= stats->minmani;
+        if (unicorn_readunion_merge(p->reads, ts->readset, passes,
+                                    "XR/union")) p->failed = 1;
+        if (passes) {
           stats->_nfalns += ts->nalns;
           stats->_nfrefs += ts->nrefs;
           _printtaxstats(p->u->ofp, *ts, p->utax);
-          if (unicorn_readset_merge(p->freadset, ts->readset, "passed")) p->failed = 1;
         }
       }
     }
@@ -1252,22 +1251,18 @@ static int _sorted_compute(unicorn_t *u,
   stats->_nfalns = 0;
   stats->_nfrefs = 0;
   pipeline_t p = {.u=u, .stats=stats, .utax=utax};
-	p.treadset = unicorn_readset_new(0);
-	p.freadset = unicorn_readset_new(0);
-  if (!p.treadset || !p.freadset) {
-    unicorn_readset_free(p.treadset); unicorn_readset_free(p.freadset); return -1;
-  }
+  p.reads = unicorn_readunion_new();
+  if (!p.reads) return -1;
   p.forpool = kt_forpool_init(u->nthreads);
   if (!p.forpool) {
-    unicorn_readset_free(p.treadset); unicorn_readset_free(p.freadset); return ret;
+    unicorn_readunion_free(p.reads); return ret;
   }
   tax_header(u->ofp);
 	kt_pipeline(3, _taxstats_pipeline, &p, 3);
   kt_forpool_destroy(p.forpool);
-  stats->_nreads  = p.treadset ? unicorn_readset_size(p.treadset) : 0;
-  stats->_nfreads = p.freadset ? unicorn_readset_size(p.freadset) : 0;
-  if (p.treadset) unicorn_readset_free(p.treadset);
-  if (p.freadset) unicorn_readset_free(p.freadset);
+  stats->_nreads  = unicorn_readunion_size(p.reads);
+  stats->_nfreads = unicorn_readunion_passed(p.reads);
+  unicorn_readunion_free(p.reads);
   ret = p.failed || ferror(u->ofp) ? -1 : 0;
   return ret;
 }

@@ -175,6 +175,23 @@ class Streaming(unittest.TestCase):
             if reference is None: reference=result.stdout
             else: self.assertEqual(result.stdout,reference)
 
+    def test_refstats_minreads_keeps_counts_and_output_bam(self):
+        bam = self.bam('ref-minreads', [('a','A',1,50,0),
+                                       ('b','B',1,50,0),
+                                       ('c','B',101,50,1),
+                                       ('d','B',201,50,2)])
+        coord = self.path/'ref-minreads.coord.bam'
+        run('samtools','sort','-o',coord,bam)
+        out = self.path/'ref-minreads.passing.bam'
+        result = run(UNICORN,'refstats','-b',coord,'--minreads','3',
+                     '--threads','4','-o',out)
+        rows = result.stdout.splitlines()
+        self.assertEqual(len(rows),2)
+        self.assertTrue(rows[1].startswith('B\t'))
+        alignments = run('samtools','view',out).stdout.splitlines()
+        self.assertEqual([row.split('\t',1)[0] for row in alignments],['b','c','d'])
+        self.assertIn('4 reads, 3 passed filters',result.stderr)
+
     def test_short_reads_and_dust_filter_output(self):
         bam=self.bam('short-reads',[(f'q{i}','A',1+i*5,i,0) for i in [1,2,3]])
         result=run(UNICORN,'refstats','-b',bam)

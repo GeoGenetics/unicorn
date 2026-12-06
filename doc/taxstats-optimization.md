@@ -234,3 +234,28 @@ clears the observed family-merge stall but does not validate the full 14.7 GB
 BAM, the private production accession map, or operation above 1 TB. Per-taxon
 read sets and metrics still grow with data, and `--memory-limit` is not a hard
 RSS cap.
+
+## XR single-rank union and sparse refstats — 6 December 2026
+
+The coordinate-sorted single-rank path already uses the independently mixed
+run-wide read union described above. The separate XR-tag grouped path still
+merged each taxon's read names into two global sets with the source hash.
+It now uses one exact mixed-hash union with a passing flag. Refstats also
+skips ANI, coverage and spatial finalization for references below
+`--minreads`, while retaining their read sets for totals and BAM filtering.
+
+Five alternating Mac benchmark pairs used the usual 213.47 MB filtered BAM
+(8,189,896 alignments), four threads and `--minreads 3`. The XR route used a
+species-tagged, XR-sorted derivative of those reads with explicit
+`SO:unsorted` / `SS:unsorted:XR:` header metadata. Median XR taxstats wall
+time fell from 24.827 to 19.407 seconds (21.8%); median refstats wall time
+fell from 9.868 to 8.103 seconds (17.9%). CPU time fell by 13.6% and 21.3%,
+respectively. Refstats peak RSS was slightly higher (0.730 versus 0.752 GiB),
+and XR taxstats peak RSS was effectively unchanged (1.644 versus 1.639 GiB).
+All 21 decoded output comparisons matched byte-for-byte, and 43 repository
+tests passed, including new overlap/collision and output-BAM regressions.
+
+These are warm-cache observations on one Mac and do not predict the runtime
+of a large validation BAM. The XR change does not affect a coordinate-sorted
+single-rank run; that path had already been optimized. A previously launched
+server process cannot use a newly built executable until restarted.

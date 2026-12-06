@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Use one exact, independently mixed read-name union for XR-tag grouped
+  single-rank taxstats, including passed-read counts. This removes its second
+  run-wide merge and preserves full-name collision checks.
+- Skip ANI, coverage and spatial finalization for coordinate-sorted refstats
+  references below `--minreads`; retain their read sets for totals and BAM
+  filtering. Release unused metric arrays before the output stage.
 - Require a coordinate-sorted BAM for multi-rank taxstats by default, with an
   explicit small-file override and scan/finalization progress under `--verbose`.
 - Honor an explicit `--memory-limit` before spilling managed arrays and exact

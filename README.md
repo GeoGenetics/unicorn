@@ -216,6 +216,10 @@ not occur on a lineage, a row can fall back to another rank. Check the
 `taxid` and taxonomy rank before treating every row as genus-level.
 For an XR-sorted BAM, a single `--rank` run groups by its existing XR tags;
 use a coordinate-sorted BAM if the tags were created for another rank.
+For large files, coordinate order is the recommended input. The XR-grouped
+path requires a header declaring `SO:unsorted` and `SS:unsorted:XR:`;
+`samtools sort -t XR` can produce `SO:unknown` instead. Check the `@HD` line
+with `samtools view -H input.bam | head -1` before relying on XR grouping.
 
 Taxstats also reports per-reference **mean, median and quartiles** for breadth,
 depth, Gini, entropy and spatial distances. These summarize aligned

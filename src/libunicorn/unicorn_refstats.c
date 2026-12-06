@@ -248,6 +248,25 @@ static void _ref_finalize(refstat_t *r)
   }
 }
 
+/* A rejected reference still needs its read set for run totals and optional
+ * BAM filtering, but none of its coverage or distribution arrays are used. */
+static void _ref_finish_or_discard(refstat_t *r, uint32_t minreads)
+{
+  if (unicorn_readset_size(r->READSET) >= minreads) {
+    _ref_finalize(r);
+    return;
+  }
+  free(r->aRLEN.dense);
+  r->aRLEN = (readhist_t){0};
+  unicorn_mem_free(&unicorn_spill_threshold, r->aANI.a);
+  r->aANI = (floatq_t){0};
+  unicorn_mem_free(&unicorn_spill_threshold, r->aEVENT.a);
+  r->aEVENT = (ueventq_t){0};
+  unicorn_spatial_free(&r->spatial);
+  lint2int_destroy(r->camex);
+  r->camex = NULL;
+}
+
 static void _printrefstats(FILE *fp,
                            sam_hdr_t *hdr,
                            int32_t tid,
@@ -440,7 +459,7 @@ static void _statfor(void *data, long i, int tid)
     if (tid0 != prev_tid) {
       if (cur) {
         cur->_ntid = prev_tid;
-        _ref_finalize(cur);
+        _ref_finish_or_discard(cur, s->stats->minnreads);
         kv_push(refstat_t *, *out, cur);
       }
       cur = NULL;
@@ -454,7 +473,7 @@ static void _statfor(void *data, long i, int tid)
   }
   if (cur) {
     cur->_ntid = prev_tid;
-    _ref_finalize(cur);
+    _ref_finish_or_discard(cur, s->stats->minnreads);
     kv_push(refstat_t *, *out, cur);
   }
   bam_destroy1(scratch);
