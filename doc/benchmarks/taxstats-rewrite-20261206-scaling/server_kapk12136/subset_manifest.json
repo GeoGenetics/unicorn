@@ -1,0 +1,60 @@
+{
+  "purpose": "bounded matched old-versus-rewrite taxstats benchmark",
+  "sample": "KapK12136",
+  "host_extraction": "dandycomp07fl.unicph.domain",
+  "started_utc": "2026-12-06T12:46:52Z",
+  "finished_utc": "2026-12-06T12:58:25Z",
+  "source": {
+    "path": "/scratch/npl206/validation_dev2_20261121/KapK12136/filtered.coord.bam",
+    "size_bytes": 91331655965,
+    "mtime_ns": 1795668506219256648
+  },
+  "source_alignment_count_reported_by_alnfilt": 2621918725,
+  "subset": {
+    "path": "/projects/caeg/people/npl206/validation_dev2_20261121/rewrite_benchmark_20261206/KapK12136/subset.coord.bam",
+    "size_bytes": 1804886994,
+    "mtime_ns": 1796561882425841000
+  },
+  "subset_alignment_count": 9794132,
+  "subset_sha256": "9a9ddecdb784a437e89cf5b175cca82d5afec7e2704fdd47e8181f78a8c67f0a",
+  "subset_samtools_quickcheck_passed": true,
+  "subset_header_HD": "@HD\tVN:1.4\tSO:coordinate",
+  "extraction_command": [
+    "/usr/bin/time",
+    "-v",
+    "-o",
+    "/scratch/npl206/rewrite_benchmark_20261206/KapK12136/extract.time.txt",
+    "ionice",
+    "-c2",
+    "-n7",
+    "nice",
+    "-n",
+    "10",
+    "/home/npl206/miniconda3/envs/fast-bf/bin/samtools",
+    "view",
+    "-b",
+    "-@",
+    "3",
+    "--no-PG",
+    "--subsample",
+    "0.0038",
+    "--subsample-seed",
+    "20261206",
+    "-o",
+    "/scratch/npl206/rewrite_benchmark_20261206/KapK12136/subset.coord.bam",
+    "/scratch/npl206/validation_dev2_20261121/KapK12136/filtered.coord.bam"
+  ],
+  "samtools_version": "1.23",
+  "sampling_note": "Samtools template/read-pair subsampling across the full coordinate-sorted input; all alignments of selected templates retained. No BAM index required.",
+  "sort_provenance": "/projects/caeg/people/npl206/validation_dev2_20261121/results/KapK12136/steps/sort_coordinate.json",
+  "extraction_runtime": {
+    "elapsed_wall_clock": "8:36.80",
+    "user_seconds": "959.57",
+    "system_seconds": "199.24",
+    "maximum_rss_kb": "11946192",
+    "file_system_inputs": "178390512",
+    "file_system_outputs": "3527160"
+  },
+  "validation": "Extraction exited zero, Samtools quickcheck passed, header SO:coordinate, count between 5M and 15M, shared SHA256 matches local SHA256.",
+  "header_portability_warning": "Samtools emitted: Header too long for BAM specification (>2GB); output file may not be portable. The warning concerns the uncompressed reference header inherited from the source; quickcheck and full alignment count succeeded for this subset."
+}

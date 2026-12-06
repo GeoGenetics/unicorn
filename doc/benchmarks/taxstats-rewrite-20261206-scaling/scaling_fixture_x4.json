@@ -1,0 +1,26 @@
+{
+  "source_bam": "/Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/alnfilt_ani93-100_alltop_20261021/Lib_LV7008960905_collapsed.ani93-100.alltop.coord.bam",
+  "source_bytes": 213470007,
+  "source_sha256": "9b3b34ee281951326e2e73203ef5ddf2e197dad6355079cb776b8f7bf9c74f28",
+  "source_records": 8189896,
+  "source_header_sort_order": "coordinate",
+  "source_coordinate_monotonic": true,
+  "factor": 4,
+  "qname_suffixes": [
+    "~U000",
+    "~U001",
+    "~U002",
+    "~U003"
+  ],
+  "output_bam": "/private/tmp/unicorn_taxstats_scale_20261206/synthetic_unique_x4.coord.bam",
+  "output_bytes": 398586467,
+  "output_sha256": "89c357202105048f3f5eabfad7d0f64933258a18f6898231c7fc54bec1471e55",
+  "output_records_verified": 32759584,
+  "output_header_sort_order": "coordinate",
+  "output_coordinate_monotonic": true,
+  "fields_checked": 400,
+  "samtools_quickcheck": "passed",
+  "generation_seconds": 25.077139208,
+  "verification_seconds": 32.686324333,
+  "note": "QNAME copies preserve all other alignment fields and input order."
+}

@@ -1,0 +1,52 @@
+unicorn 2.5.0 8b57a23
+	Dec  6 2026 10:24:01
+[unicorn::taxstats] CAUTION: ts_ref_* summarizes aligned references (equal weight), not genome completeness or pooled taxon Gini/entropy. Organelle/copy-number differences and alternative assemblies affect interpretation.
+[unicorn::unicorn_printopts] Options:
+	-b /private/tmp/unicorn_high_unique_20261206/one_name_per_alignment.coord.bam
+	-o N/A
+	-t 4
+	-k 17
+	--outstat  /private/tmp/unicorn_taxstats_scaling_ai_7f8ic/unique-baseline-pair2/stats.tsv.gz
+	--minrefl 1
+	--minreads  3
+	--minalnas  -2147483648
+	--maxdust   100
+	--minmani  0.000000
+	--qsize     1024
+	--acc2tax /Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/taxstats_results_20261022/combined/bam_accessions.acc2taxid
+	--names /Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/taxdump/names.dmp
+	--nodes /Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/taxdump/nodes.dmp
+	--ranks     family,genus,species
+[unicorn::unicorn_taxstats] Loading taxonomy
+[libunicorn::unicorn_loadtaxonomy] Loading nodes
+[libunicorn::unicorn_loadtaxonomy] Loading names
+[libunicorn::unicorn_loadtaxonomy] Loading accessions
+	2668535 nodes
+	1806017 accessions
+	5.277335 seconds
+[unicorn::unicorn_taxstats] Loading BAM header from /private/tmp/unicorn_high_unique_20261206/one_name_per_alignment.coord.bam
+[libunicorn::unicorn_init] coordinate sorted file
+	Found 1806272 reference sequence(s).
+	1.006637 seconds
+[unicorn::unicorn_taxstats] Computing statistics
+[unicorn::taxstats] scan complete: 8189896 alignments; starting rank finalization
+[unicorn::taxstats] rank finalization using 3 workers
+[unicorn::taxstats] starting family rank finalization
+[unicorn::taxstats] starting genus rank finalization
+[unicorn::taxstats] finalizing genus: 9766 taxids
+[unicorn::taxstats] finalizing family: 2766 taxids
+[unicorn::taxstats] starting species rank finalization
+[unicorn::taxstats] finalizing species: 31163 taxids
+	2.483976 seconds
+[unicorn::taxstats] finished species rank finalization in 2.5 s
+	2.494263 seconds
+[unicorn::taxstats] finished genus rank finalization in 2.5 s
+	2.753132 seconds
+[unicorn::taxstats] finished family rank finalization in 2.8 s
+[unicorn::taxstats] multi-rank scan 34.578 s; rank finalization 2.754 s (3 workers)
+	37.331156 seconds for 3 ranks
+[unicorn::unicorn_taxstats] Printing statistics
+	family: 8188722/8189896 alignments, 8188722/8189349 reads passed
+	genus: 8186050/8189896 alignments, 8186050/8189349 reads passed
+	species: 8171888/8189896 alignments, 8171888/8189349 reads passed
+[unicorn::unicorn_taxstats] Total time: 45.073269 seconds

@@ -1,0 +1,31 @@
+{
+  "inputs": {
+    "x4": {
+      "path": "/private/tmp/unicorn_taxstats_scale_20261206/synthetic_unique_x4.coord.bam",
+      "bytes": 398586467,
+      "mtime_ns": 1796560670879636032
+    }
+  },
+  "binaries": {
+    "baseline": {
+      "path": "/Users/npl206/miniconda3/envs/unicorn_dev/bin/unicorn",
+      "sha256": "ea545c331b70bef5088f333f32ab6ba0348278f5c51b97dca6650ed1253878e6"
+    },
+    "rewrite": {
+      "path": "/Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/unicorn/unicorn",
+      "sha256": "c14b1bcd915725c79e3b93404ecbda563491565f99bec537eb12be08b96675cf"
+    }
+  },
+  "pairs": 1,
+  "threads": 4,
+  "memory_limit": "2G",
+  "minreads": 3,
+  "ksize": 17,
+  "taxonomy": {
+    "acc2tax": "/Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/taxstats_results_20261022/combined/bam_accessions.acc2taxid",
+    "names": "/Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/taxdump/names.dmp",
+    "nodes": "/Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/taxdump/nodes.dmp"
+  },
+  "note": "output block operations are not byte counts; visible scratch underestimates unlinked temporary files",
+  "work_directory": "/private/tmp/unicorn_taxstats_scaling_b1saoa48"
+}

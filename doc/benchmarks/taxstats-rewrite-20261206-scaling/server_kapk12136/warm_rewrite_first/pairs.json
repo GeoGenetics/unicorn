@@ -1,0 +1,21 @@
+[
+  {
+    "input": "kapk12136",
+    "pair": 1,
+    "baseline_wall_seconds": 248.66032757610083,
+    "rewrite_wall_seconds": 201.9723092452623,
+    "baseline_cpu_seconds": 293.120214,
+    "rewrite_cpu_seconds": 238.911551,
+    "baseline_peak_rss_bytes": 26404659200,
+    "rewrite_peak_rss_bytes": 25758195712,
+    "baseline_scan_seconds": 47.531,
+    "rewrite_scan_seconds": 35.568,
+    "baseline_finalization_seconds": 2.513,
+    "rewrite_finalization_seconds": 2.33,
+    "baseline_output_block_operations": 13160,
+    "rewrite_output_block_operations": 13176,
+    "baseline_peak_visible_scratch_bytes": 0,
+    "rewrite_peak_visible_scratch_bytes": 0,
+    "decoded_output_equal": true
+  }
+]

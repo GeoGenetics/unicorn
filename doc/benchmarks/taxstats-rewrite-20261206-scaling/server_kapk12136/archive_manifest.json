@@ -1,0 +1,55 @@
+{
+  "runs": [
+    {
+      "label": "cold_baseline_first",
+      "status": "finished exit=0 2026-12-06T13:14:51Z",
+      "pair": {
+        "input": "kapk12136",
+        "pair": 1,
+        "baseline_wall_seconds": 212.98794030677527,
+        "rewrite_wall_seconds": 177.45848147384822,
+        "baseline_cpu_seconds": 192.43772,
+        "rewrite_cpu_seconds": 213.195468,
+        "baseline_peak_rss_bytes": 26391494656,
+        "rewrite_peak_rss_bytes": 25773629440,
+        "baseline_scan_seconds": 31.976,
+        "rewrite_scan_seconds": 33.081,
+        "baseline_finalization_seconds": 2.41,
+        "rewrite_finalization_seconds": 2.325,
+        "baseline_output_block_operations": 13160,
+        "rewrite_output_block_operations": 13144,
+        "baseline_peak_visible_scratch_bytes": 0,
+        "rewrite_peak_visible_scratch_bytes": 0,
+        "decoded_output_equal": true
+      },
+      "decoded_files": 6
+    },
+    {
+      "label": "warm_rewrite_first",
+      "status": "finished exit=0 2026-12-06T13:24:16Z",
+      "pair": {
+        "input": "kapk12136",
+        "pair": 1,
+        "baseline_wall_seconds": 248.66032757610083,
+        "rewrite_wall_seconds": 201.9723092452623,
+        "baseline_cpu_seconds": 293.120214,
+        "rewrite_cpu_seconds": 238.911551,
+        "baseline_peak_rss_bytes": 26404659200,
+        "rewrite_peak_rss_bytes": 25758195712,
+        "baseline_scan_seconds": 47.531,
+        "rewrite_scan_seconds": 35.568,
+        "baseline_finalization_seconds": 2.513,
+        "rewrite_finalization_seconds": 2.33,
+        "baseline_output_block_operations": 13160,
+        "rewrite_output_block_operations": 13176,
+        "baseline_peak_visible_scratch_bytes": 0,
+        "rewrite_peak_visible_scratch_bytes": 0,
+        "decoded_output_equal": true
+      },
+      "decoded_files": 6
+    }
+  ],
+  "all_12_pairwise_outputs_equal": true,
+  "same_decoded_outputs_across_orders": true,
+  "subset_sha256": "9a9ddecdb784a437e89cf5b175cca82d5afec7e2704fdd47e8181f78a8c67f0a"
+}

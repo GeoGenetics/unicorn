@@ -1,0 +1,6 @@
+Run artifacts: /tmp/unicorn_rewrite_kapk12136_reverse_20261206
+kapk12136 pair 1 rewrite: 201.97 s
+kapk12136 pair 1 baseline: 248.66 s
+kapk12136 pair 1: six decoded outputs MATCH
+kapk12136: median wall 248.66 -> 201.97 s (-18.8%)
+Outputs retained for review; inputs unchanged.

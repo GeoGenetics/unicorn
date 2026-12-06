@@ -1,0 +1,40 @@
+[
+  {
+    "input": "x2",
+    "pair": 1,
+    "baseline_wall_seconds": 37.53880133398343,
+    "rewrite_wall_seconds": 33.48623845796101,
+    "baseline_cpu_seconds": 42.517281000000004,
+    "rewrite_cpu_seconds": 38.073502000000005,
+    "baseline_peak_rss_bytes": 3901497344,
+    "rewrite_peak_rss_bytes": 3129462784,
+    "baseline_scan_seconds": 28.087,
+    "rewrite_scan_seconds": 24.498,
+    "baseline_finalization_seconds": 1.423,
+    "rewrite_finalization_seconds": 0.964,
+    "baseline_output_block_operations": 0,
+    "rewrite_output_block_operations": 0,
+    "baseline_peak_visible_scratch_bytes": 0,
+    "rewrite_peak_visible_scratch_bytes": 0,
+    "decoded_output_equal": true
+  },
+  {
+    "input": "x4",
+    "pair": 1,
+    "baseline_wall_seconds": 51.36629166698549,
+    "rewrite_wall_seconds": 43.537713124998845,
+    "baseline_cpu_seconds": 58.137992,
+    "rewrite_cpu_seconds": 49.402771,
+    "baseline_peak_rss_bytes": 4385837056,
+    "rewrite_peak_rss_bytes": 3376103424,
+    "baseline_scan_seconds": 41.377,
+    "rewrite_scan_seconds": 34.348,
+    "baseline_finalization_seconds": 1.828,
+    "rewrite_finalization_seconds": 1.031,
+    "baseline_output_block_operations": 0,
+    "rewrite_output_block_operations": 0,
+    "baseline_peak_visible_scratch_bytes": 0,
+    "rewrite_peak_visible_scratch_bytes": 0,
+    "decoded_output_equal": true
+  }
+]

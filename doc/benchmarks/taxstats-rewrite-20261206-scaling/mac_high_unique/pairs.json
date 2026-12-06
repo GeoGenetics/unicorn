@@ -1,0 +1,21 @@
+[
+  {
+    "input": "unique",
+    "pair": 1,
+    "baseline_wall_seconds": 44.27973583294079,
+    "rewrite_wall_seconds": 37.789377417066135,
+    "baseline_cpu_seconds": 51.127828,
+    "rewrite_cpu_seconds": 41.535956,
+    "baseline_peak_rss_bytes": 5172723712,
+    "rewrite_peak_rss_bytes": 3806388224,
+    "baseline_scan_seconds": 33.875,
+    "rewrite_scan_seconds": 29.011,
+    "baseline_finalization_seconds": 2.688,
+    "rewrite_finalization_seconds": 1.006,
+    "baseline_output_block_operations": 0,
+    "rewrite_output_block_operations": 0,
+    "baseline_peak_visible_scratch_bytes": 0,
+    "rewrite_peak_visible_scratch_bytes": 0,
+    "decoded_output_equal": true
+  }
+]

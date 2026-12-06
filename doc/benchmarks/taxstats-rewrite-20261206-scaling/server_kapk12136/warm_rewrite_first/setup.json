@@ -1,0 +1,32 @@
+{
+  "inputs": {
+    "kapk12136": {
+      "path": "/projects/caeg/people/npl206/validation_dev2_20261121/rewrite_benchmark_20261206/KapK12136/subset.coord.bam",
+      "bytes": 1804886994,
+      "mtime_ns": 1796561882425841000
+    }
+  },
+  "binaries": {
+    "baseline": {
+      "path": "/projects/caeg/people/npl206/validation_dev2_20261121/rewrite_builds_20261206/dev2/unicorn",
+      "sha256": "fcfe68914c42a9c4db0cbb1e4e1efeca4767e4c3e6fa4098f30ac244d9b15355"
+    },
+    "rewrite": {
+      "path": "/projects/caeg/people/npl206/validation_dev2_20261121/rewrite_builds_20261206/rewrite/unicorn",
+      "sha256": "83502a918b5deea2eec00afb9f2ed9a2060d2264c4765ff27918c15bd1eb3a1b"
+    }
+  },
+  "pairs": 1,
+  "threads": 10,
+  "memory_limit": "128G",
+  "minreads": 3,
+  "ksize": 17,
+  "first_order": "rewrite-first",
+  "taxonomy": {
+    "acc2tax": "/projects/caeg/people/npl206/validation_dev2_20261121/results/KapK12136/accessions.tsv",
+    "names": "/datasets/globe_databases/ncbi/taxonomy/20250530/names.dmp",
+    "nodes": "/datasets/globe_databases/ncbi/taxonomy/20250530/nodes.dmp"
+  },
+  "note": "output block operations are not byte counts; visible scratch underestimates unlinked temporary files",
+  "work_directory": "/tmp/unicorn_rewrite_kapk12136_reverse_20261206"
+}

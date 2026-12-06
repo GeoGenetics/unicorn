@@ -1,0 +1,52 @@
+unicorn 2.5.0 240cfc8
+	Dec  6 2026 13:59:39
+[unicorn::taxstats] CAUTION: ts_ref_* summarizes aligned references (equal weight), not genome completeness or pooled taxon Gini/entropy. Organelle/copy-number differences and alternative assemblies affect interpretation.
+[unicorn::unicorn_printopts] Options:
+	-b /projects/caeg/people/npl206/validation_dev2_20261121/rewrite_benchmark_20261206/KapK12136/subset.coord.bam
+	-o N/A
+	-t 10
+	-k 17
+	--outstat  /tmp/unicorn_rewrite_kapk12136_reverse_20261206/kapk12136-rewrite-pair1/stats.tsv.gz
+	--minrefl 1
+	--minreads  3
+	--minalnas  -2147483648
+	--maxdust   100
+	--minmani  0.000000
+	--qsize     1024
+	--acc2tax /projects/caeg/people/npl206/validation_dev2_20261121/results/KapK12136/accessions.tsv
+	--names /datasets/globe_databases/ncbi/taxonomy/20250530/names.dmp
+	--nodes /datasets/globe_databases/ncbi/taxonomy/20250530/nodes.dmp
+	--ranks     family,genus,species
+[unicorn::unicorn_taxstats] Loading taxonomy
+[libunicorn::unicorn_loadtaxonomy] Loading nodes
+[libunicorn::unicorn_loadtaxonomy] Loading names
+[libunicorn::unicorn_loadtaxonomy] Loading accessions
+	2668535 nodes
+	41804177 accessions
+	16.305454 seconds
+[unicorn::unicorn_taxstats] Loading BAM header from /projects/caeg/people/npl206/validation_dev2_20261121/rewrite_benchmark_20261206/KapK12136/subset.coord.bam
+[libunicorn::unicorn_init] coordinate sorted file
+	Found 80818746 reference sequence(s).
+	128.258640 seconds
+[unicorn::unicorn_taxstats] Computing statistics
+[unicorn::taxstats] scan complete: 9794132 alignments; starting rank finalization
+[unicorn::taxstats] rank finalization using 3 workers
+[unicorn::taxstats] starting family rank finalization
+[unicorn::taxstats] starting genus rank finalization
+[unicorn::taxstats] starting species rank finalization
+[unicorn::taxstats] finalizing family: 1472 taxids
+[unicorn::taxstats] finalizing genus: 7158 taxids
+[unicorn::taxstats] finalizing species: 29426 taxids
+	2.164092 seconds
+[unicorn::taxstats] finished species rank finalization in 2.2 s
+	2.227859 seconds
+[unicorn::taxstats] finished genus rank finalization in 2.2 s
+	2.328975 seconds
+[unicorn::taxstats] finished family rank finalization in 2.3 s
+[unicorn::taxstats] multi-rank scan 35.568 s; rank finalization 2.330 s (3 workers)
+	37.898013 seconds for 3 ranks
+[unicorn::unicorn_taxstats] Printing statistics
+	family: 9792253/9794132 alignments, 94339/94761 reads passed
+	genus: 9788483/9794132 alignments, 93869/94761 reads passed
+	species: 9778055/9794132 alignments, 93680/94761 reads passed
+[unicorn::unicorn_taxstats] Total time: 200.196067 seconds

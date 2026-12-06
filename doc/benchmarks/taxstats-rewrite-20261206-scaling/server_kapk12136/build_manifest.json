@@ -1,0 +1,32 @@
+{
+  "host": "dandycomp06fl.unicph.domain",
+  "compiler": "13.3.0",
+  "build_command": "nice -n 10 make -j1 CC=gcc HTSSRC=/home/npl206/miniconda3/envs/fast-bf PREFIX=/home/npl206/miniconda3/envs/fast-bf all",
+  "genesis_source": "/maps/projects/caeg/apps/unicorn_300326/unicorn/src/genesis",
+  "genesis_commit": "71b4d39de588162ff921f14d76a22c8843631d5c",
+  "genesis_library_sha256": "6130cc4b829cce72a348e8fb92f57ffe5d6785b7082dabb913d3700b15d2c7b5",
+  "htslib_library": "/home/npl206/miniconda3/envs/fast-bf/lib/libhts.so.1.23",
+  "htslib_sha256": "71f5357686c2956a038de7795ae3e8186b5f023f7513175ef9fd9997c29a5372",
+  "variants": {
+    "dev2": {
+      "commit": "8b57a23a389e9b3362130ef90532ef1364031eea",
+      "klib_commit": "5c1451caa1ee476624d00eed71810532c89b82d1",
+      "binary": "/projects/caeg/people/npl206/validation_dev2_20261121/rewrite_builds_20261206/dev2/unicorn",
+      "binary_sha256": "fcfe68914c42a9c4db0cbb1e4e1efeca4767e4c3e6fa4098f30ac244d9b15355",
+      "tracked_diff": "",
+      "tests_passed": true,
+      "test_count": 43,
+      "test_seconds": 79.714
+    },
+    "rewrite": {
+      "commit": "240cfc8992127b79b12257a219198fbac48ca602",
+      "klib_commit": "5c1451caa1ee476624d00eed71810532c89b82d1",
+      "binary": "/projects/caeg/people/npl206/validation_dev2_20261121/rewrite_builds_20261206/rewrite/unicorn",
+      "binary_sha256": "83502a918b5deea2eec00afb9f2ed9a2060d2264c4765ff27918c15bd1eb3a1b",
+      "tracked_diff": "",
+      "tests_passed": true,
+      "test_count": 46,
+      "test_seconds": 64.812
+    }
+  }
+}

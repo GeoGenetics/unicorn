@@ -1,0 +1,40 @@
+[
+  {
+    "input": "unique",
+    "pair": 1,
+    "baseline_wall_seconds": 44.50183633295819,
+    "rewrite_wall_seconds": 38.90183650003746,
+    "baseline_cpu_seconds": 51.533587000000004,
+    "rewrite_cpu_seconds": 42.6595,
+    "baseline_peak_rss_bytes": 5135319040,
+    "rewrite_peak_rss_bytes": 3751157760,
+    "baseline_scan_seconds": 33.774,
+    "rewrite_scan_seconds": 29.883,
+    "baseline_finalization_seconds": 2.697,
+    "rewrite_finalization_seconds": 1.003,
+    "baseline_output_block_operations": 0,
+    "rewrite_output_block_operations": 0,
+    "baseline_peak_visible_scratch_bytes": 0,
+    "rewrite_peak_visible_scratch_bytes": 0,
+    "decoded_output_equal": true
+  },
+  {
+    "input": "unique",
+    "pair": 2,
+    "baseline_wall_seconds": 45.23022462497465,
+    "rewrite_wall_seconds": 38.43243958405219,
+    "baseline_cpu_seconds": 52.088088,
+    "rewrite_cpu_seconds": 42.199037000000004,
+    "baseline_peak_rss_bytes": 5192622080,
+    "rewrite_peak_rss_bytes": 3752030208,
+    "baseline_scan_seconds": 34.578,
+    "rewrite_scan_seconds": 29.641,
+    "baseline_finalization_seconds": 2.754,
+    "rewrite_finalization_seconds": 1.003,
+    "baseline_output_block_operations": 0,
+    "rewrite_output_block_operations": 0,
+    "baseline_peak_visible_scratch_bytes": 0,
+    "rewrite_peak_visible_scratch_bytes": 0,
+    "decoded_output_equal": true
+  }
+]

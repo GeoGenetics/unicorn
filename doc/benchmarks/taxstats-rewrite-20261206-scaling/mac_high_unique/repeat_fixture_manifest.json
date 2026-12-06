@@ -1,0 +1,19 @@
+{
+  "source_bam": "/Users/npl206/Library/CloudStorage/GoogleDrive-mikkel.w.pedersen@gmail.com/My Drive/Unicorn_dev/alnfilt_ani93-100_alltop_20261021/Lib_LV7008960905_collapsed.ani93-100.alltop.coord.bam",
+  "source_bytes": 213470007,
+  "source_sha256": "9b3b34ee281951326e2e73203ef5ddf2e197dad6355079cb776b8f7bf9c74f28",
+  "source_records": 8189896,
+  "source_header_sort_order": "coordinate",
+  "output_bam": "/private/tmp/unicorn_high_unique_20261206/one_name_per_alignment.coord.bam",
+  "output_bytes": 199059359,
+  "output_sha256": "fcbc2401eec12c6a384867e92e6a7277519633757af74b713c68a8ea320b9c65",
+  "output_records_verified": 8189896,
+  "output_header_sort_order": "coordinate",
+  "output_coordinate_monotonic": true,
+  "qname_rule": "U + 12-digit 1-based alignment ordinal",
+  "unique_qnames_verified": 8189896,
+  "sampled_non_qname_fields_checked": 1000,
+  "samtools_quickcheck": "passed",
+  "generation_seconds": 16.835268208000002,
+  "verification_seconds": 14.104615500000001
+}
