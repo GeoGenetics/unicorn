@@ -24,7 +24,7 @@ OBJ=$(SRC:.c=.o)
 KSRC=src/klib/kthread.c
 KOBJ=src/klib/klib.o
 LDFLAGS += -L$(HTSLIBDIR) -Wl,-rpath,$(HTSLIBDIR)
-GIT_COMMIT := $(shell git rev-parse --short HEAD)
+GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo archive)
 GENESIS ?= src/genesis
 
 # Use genesis submodule if present, otherwise fall back to conda installation

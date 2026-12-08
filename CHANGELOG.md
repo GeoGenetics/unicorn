@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.6.0 — 8 December 2026
+
 - Use one exact, independently mixed read-name union for XR-tag grouped
   single-rank taxstats, including passed-read counts. This removes its second
   run-wide merge and preserves full-name collision checks.
@@ -31,7 +33,7 @@
   optional disk-backed exact association read-length histograms and medians.
   Document that these are not distinct ancestor reads or genome completeness.
 
-## Additional taxstats development — 23 October 2026
+### Additional taxstats development — 23 October 2026
 
 - Add aligned-reference means, medians and quartiles for breadth, depth, evenness, breadth ratio, entropy/Gini and normalized counterparts.
 - Correct pooled taxstats expected breadth using reference-specific mean depths.
@@ -40,7 +42,7 @@
 - Document aligned-reference selection, equal weighting, organelle/assembly limitations and the difference from genome completeness.
 - Compare taxstats summaries against refstats aggregations and BAM-derived histograms, including all processing routes and forced spill.
 
-## dev2 — 23 October 2026
+### dev2 — 23 October 2026
 
 - Fix truncated/incomplete BAM output, output stream handling and coordinate-order preservation; retain valid empty BAM output.
 - Prefix reference statistics/count columns with `rs_` and taxonomy statistics/count columns with `ts_`; join identifiers remain unchanged.

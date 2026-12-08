@@ -1,4 +1,4 @@
-![C/C++ CI](https://github.com/GeoGenetics/unicorn/actions/workflows/c-cpp.yml/badge.svg?branch=dev2)
+![C/C++ CI](https://github.com/GeoGenetics/unicorn/actions/workflows/c-cpp.yml/badge.svg?branch=unicorn)
 
 # Unicorn
 
@@ -39,7 +39,7 @@ conda install -c conda-forge -c bioconda enhjoerning
 Clone with submodules and build:
 
 ```bash
-git clone --branch dev2 --recurse-submodules https://github.com/GeoGenetics/unicorn.git
+git clone --branch unicorn --recurse-submodules https://github.com/GeoGenetics/unicorn.git
 cd unicorn
 make
 ```
