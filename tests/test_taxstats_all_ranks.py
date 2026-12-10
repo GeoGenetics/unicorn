@@ -16,7 +16,7 @@ def rows(path):
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt") as fp:
         first = fp.readline().rstrip("\n")
-        names = [field.split(":", 1)[-1] for field in first.split("\t")]
+        names = [field.split(":", 1)[-1].lstrip("#") for field in first.split("\t")]
         return list(csv.DictReader(fp, fieldnames=names, delimiter="\t"))
 
 
@@ -107,7 +107,7 @@ class AllRankRollup(unittest.TestCase):
 
 def rows_from_text(text):
     lines = text.splitlines()
-    fields = [f.split(":", 1)[-1] for f in lines[0].split("\t")]
+    fields = [f.split(":", 1)[-1].lstrip("#") for f in lines[0].split("\t")]
     return list(csv.DictReader(lines[1:], fieldnames=fields, delimiter="\t"))
 
 

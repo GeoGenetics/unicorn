@@ -190,11 +190,11 @@ static void tax_header(FILE *fp)
 {
   size_t n = strlen(TIDSTATSTR);
   fwrite(TIDSTATSTR, 1, n-1, fp);
-  fprintf(fp,"\t29:ts_median_alnnm\t30:ts_median_dust");
-  int col=31; const char *summary[4]={"mean","median","q25","q75"};
+  fprintf(fp,"\tts_median_alnnm\tts_median_dust");
+  const char *summary[4]={"mean","median","q25","q75"};
   for (int m=0;m<UNICORN_REF_METRICS;++m) for (int q=0;q<4;++q)
-    fprintf(fp,"\t%d:ts_ref_%s_%s",col++,summary[q],ref_metric_names[m]);
-  fprintf(fp,"\t%d:ts_spatial_nalns\t%d:ts_spatial_invalid\t%d:ts_ref_spatial_nvalid\n",col,col+1,col+2);
+    fprintf(fp,"\tts_ref_%s_%s",summary[q],ref_metric_names[m]);
+  fprintf(fp,"\tts_spatial_nalns\tts_spatial_invalid\tts_ref_spatial_nvalid\n");
 }
 static int length_cmp(const void *a,const void *b) {uint32_t x=*(const uint32_t*)a,y=*(const uint32_t*)b;return (x>y)-(x<y);}
 static void tax_lengths(const taxstat_t *ts)
@@ -209,13 +209,16 @@ static void tax_lengths(const taxstat_t *ts)
   for(size_t i=0;i<n;++i) fprintf(length_output,"%u\t%u\t%"PRIu64"\n",ts->_ntid,keys[i],kh_val(ts->length_hist,int32int64map_get(ts->length_hist,keys[i])));
   unicorn_mem_free(&unicorn_spill_threshold,keys);
 }
-static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
+static int _taxmapstats(unicorn_stat_t *stats, const char *rank,
+                        int numeric_reads, uint64_t read_id_count)
 {
   char union_label[32];
   snprintf(union_label, sizeof(union_label), "%s/union", rank ? rank : "assigned");
   taxmap_t *taxmap = (taxmap_t *)stats->__map;
   uint64_t _falns  = 0, _frefs = 0;;
-  unicorn_readunion_t *reads = unicorn_readunion_new();
+  unicorn_readunion_t *reads = numeric_reads ?
+    unicorn_readunion_new_ids(read_id_count) :
+    unicorn_readunion_new();
   if (!reads) return -1;
   int32q_t rmq;
   kv_init(rmq);
@@ -257,6 +260,7 @@ static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
         taxrefmap_free(taxstat.refmap);
         unicorn_mem_free(&unicorn_spill_threshold, taxstat.a_ani.a);
         lint2int_destroy(taxstat.camex);
+        u64set_destroy(taxstat.camex_set);
         int32int64map_destroy(taxstat.length_hist); int32int64map_destroy(taxstat.nm_hist); int32int64map_destroy(taxstat.dust_hist);
         for (int m=0; m<UNICORN_REF_METRICS; ++m)
           unicorn_mem_free(&unicorn_spill_threshold,taxstat.ref_metrics[m].a);
@@ -267,11 +271,16 @@ static int _taxmapstats(unicorn_stat_t *stats, const char *rank)
     }
     // Duplicity is the fraction of distinct canonical k-mers observed.
     khint_t k;
-    uint64_t nkmers = 0;
-    kh_foreach(taxstat.camex, k) {
+    uint64_t nkmers = numeric_reads ? taxstat.total_kmers : 0;
+    if (!numeric_reads) kh_foreach(taxstat.camex, k)
       nkmers += kh_val(taxstat.camex, k);
+    taxstat.duplicity = nkmers ? (float)(numeric_reads ?
+      kh_size(taxstat.camex_set) : kh_size(taxstat.camex))/(float)nkmers : 0.0f;
+    if (numeric_reads) {
+      u64set_destroy(taxstat.camex_set);
+      taxstat.camex_set = NULL;
+      kh_val(taxmap, ktax) = taxstat;
     }
-    taxstat.duplicity = (float)kh_size(taxstat.camex)/(float)nkmers;
     _falns  += taxstat.nalns;
     if (tax_medians(&taxstat)) {
       unicorn_readunion_free(reads);
@@ -434,10 +443,10 @@ static int _addaln(taxstat_t *ts,
       for (uint32_t i = 0; i < qlen && i < 255; i++)
         seq[i] = seq_nt16_str[bam_seqi(s, i)];
       uint64_t indices[256];
-      if (qlen >= ksize) genesis_getcamexidx_bulk(enc, seq, qlen < 255 ? qlen : 255, ksize, indices);
-      for (uint32_t i = 0; ( i < (qlen-ksize+1) ) && (i < 255-ksize); i++) {
-        uint8_t ret = 0;
-        uint64_t kmeridx = qlen >= ksize ? indices[i] : genesis_getcamexidx(enc, seq+i, ksize, &ret);
+      if (qlen >= ksize)
+        genesis_getcamexidx_bulk(enc, seq, qlen < 255 ? qlen : 255, ksize, indices);
+      for (uint32_t i = 0; qlen >= ksize && i < qlen-ksize+1 && i < 255-ksize; i++) {
+        uint64_t kmeridx = indices[i];
         khint_t k = lint2int_put(ts->camex, kmeridx, &absent);
         if (absent) kh_val(ts->camex, k) = 1;
         else kh_val(ts->camex, k)++;
@@ -617,10 +626,10 @@ static int _compute(unicorn_t *u,
         seq[i] = seq_nt16_str[bam_seqi(bam_get_seq(b), i)];
       }
       uint64_t indices[256];
-      if (qlen >= ksize) genesis_getcamexidx_bulk(enc, seq, qlen < 255 ? qlen : 255, ksize, indices);
-      uint8_t ret;
-      for (uint32_t i = 0; ( i < (qlen-ksize+1) ) && (i < 255-ksize); i++) {
-        uint64_t kmeridx = qlen >= ksize ? indices[i] : genesis_getcamexidx(enc, seq+i, ksize, &ret);
+      if (qlen >= ksize)
+        genesis_getcamexidx_bulk(enc, seq, qlen < 255 ? qlen : 255, ksize, indices);
+      for (uint32_t i = 0; qlen >= ksize && i < qlen-ksize+1 && i < 255-ksize; i++) {
+        uint64_t kmeridx = indices[i];
         khint_t k = lint2int_put(current->camex, kmeridx, &absent);
         if (absent) {
           kh_val(current->camex, k) = 1;
@@ -682,7 +691,7 @@ static int _compute(unicorn_t *u,
     ns = (stop.tv_sec - start.tv_sec) * 1000000000 + (stop.tv_nsec - start.tv_nsec);
     fprintf(stderr, "\t%f seconds\n", (double)ns/1000000000.f);
   }
-  if (kaln && _taxmapstats(stats, utax->rank)) goto exit;
+  if (kaln && _taxmapstats(stats, utax->rank, 0, 0)) goto exit;
   bam_destroy1(b);
   stats->fc = 1;
   genesis_encoderfree(enc);
@@ -703,39 +712,42 @@ typedef struct {
 static int _multi_addaln(unicorn_t *u, unicorn_stat_t *stats,
                          bam1_t *b,
                          uint32_t taxid, int32_t dusts, float ani,
-                         uint32_t NM, genesis_encoder_t enc,
+                         uint32_t NM, uint64_t read_id,
+                         genesis_encoder_t enc, taxstat_t **active_taxstat,
                          multi_kmer_cache_t *kmers, int stream_ref,
                          int first_ref_alignment)
 {
-  taxmap_t *taxmap = (taxmap_t *)stats->__map;
-  khint_t ktax = taxmap_get(taxmap, taxid);
   int absent;
-  if (ktax == kh_end(taxmap)) {
-    taxstat_t fresh = {0};
-    fresh.readset = unicorn_readset_new(0);
-    fresh.refmap = taxrefmap_init2(&unicorn_spill_threshold);
-    fresh.camex = lint2int_init2(&unicorn_spill_threshold);
-    fresh.readl_min = UINT32_MAX;
-    if (!fresh.readset || !fresh.refmap || !fresh.camex) {
-      unicorn_readset_free(fresh.readset);
-      taxrefmap_free(fresh.refmap);
-      lint2int_destroy(fresh.camex);
-      return -1;
+  if (!*active_taxstat) {
+    taxmap_t *taxmap = (taxmap_t *)stats->__map;
+    khint_t ktax = taxmap_get(taxmap, taxid);
+    if (ktax == kh_end(taxmap)) {
+      taxstat_t fresh = {0};
+      fresh.readset = unicorn_readset_new(1);
+      fresh.refmap = taxrefmap_init2(&unicorn_spill_threshold);
+      fresh.camex_set = u64set_init2(&unicorn_spill_threshold);
+      fresh.readl_min = UINT32_MAX;
+      if (!fresh.readset || !fresh.refmap || !fresh.camex_set) {
+        unicorn_readset_free(fresh.readset);
+        taxrefmap_free(fresh.refmap);
+        u64set_destroy(fresh.camex_set);
+        return -1;
+      }
+      ktax = taxmap_put(taxmap, taxid, &absent);
+      if (absent < 0) {
+        unicorn_readset_free(fresh.readset);
+        taxrefmap_free(fresh.refmap);
+        u64set_destroy(fresh.camex_set);
+        return -1;
+      }
+      kh_val(taxmap, ktax) = fresh;
     }
-    ktax = taxmap_put(taxmap, taxid, &absent);
-    if (absent < 0) {
-      unicorn_readset_free(fresh.readset);
-      taxrefmap_free(fresh.refmap);
-      lint2int_destroy(fresh.camex);
-      return -1;
-    }
-    kh_val(taxmap, ktax) = fresh;
+    *active_taxstat = &kh_val(taxmap, ktax);
   }
-  taxstat_t *current = &kh_val(taxmap, ktax);
+  taxstat_t *current = *active_taxstat;
   uint32_t qlen = b->core.l_qseq;
   uint64_t naln = ++current->nalns;
-  const char *qname = bam_get_qname(b);
-  absent = unicorn_readset_add(current->readset, qname, 0);
+  absent = unicorn_readset_add(current->readset, NULL, read_id);
   if (absent < 0) return -1;
   double mean, delta;
   if (absent) {
@@ -757,14 +769,12 @@ static int _multi_addaln(unicorn_t *u, unicorn_stat_t *stats,
                                  stats->ksize, kmers->indices);
       kmers->ready = 1;
     }
-    uint8_t ret;
-    for (uint32_t i=0; i<(qlen-stats->ksize+1) && i<255-stats->ksize; ++i) {
-      uint64_t idx = qlen >= stats->ksize ? kmers->indices[i] :
-        genesis_getcamexidx(enc, kmers->seq+i, stats->ksize, &ret);
-      khint_t k = lint2int_put(current->camex, idx, &absent);
+    for (uint32_t i=0; qlen >= stats->ksize && i < qlen-stats->ksize+1 &&
+                       i < 255-stats->ksize; ++i) {
+      uint64_t idx = kmers->indices[i];
+      u64set_put(current->camex_set, idx, &absent);
       if (absent < 0) return -1;
-      if (absent) kh_val(current->camex,k) = 1;
-      else kh_val(current->camex,k)++;
+      ++current->total_kmers;
     }
   }
   int32_t tid = b->core.tid;
@@ -842,6 +852,7 @@ typedef struct {
   unicorn_stat_t **stats;
   const char **ranks;
   const uint64_t *kept;
+  uint64_t read_id_count;
   int failed;
 } multi_finalize_t;
 
@@ -858,7 +869,8 @@ static void _multi_finalize_rank(void *data, long rank, int worker)
     fprintf(stderr, "[unicorn::taxstats] starting %s rank finalization\n",
             rank_name);
   }
-  if (!final->kept[rank] || _taxmapstats(final->stats[rank], final->ranks[rank])) {
+  if (!final->kept[rank] || _taxmapstats(final->stats[rank], final->ranks[rank],
+                                         1, final->read_id_count)) {
     __atomic_store_n(&final->failed, 1, __ATOMIC_RELAXED);
     return;
   }
@@ -880,11 +892,15 @@ int unicorn_tidstat_compute_multi(unicorn_t *u, unicorn_stat_t **stats,
   taxref_t active_ref = {0};
   bam1_t *b = bam_init1();
   genesis_encoder_t enc = genesis_encoderinit(stats[0]->ksize);
+  unicorn_readindex_t *readindex = unicorn_readindex_new();
   uint32_t *taxids = calloc(nranks,sizeof(*taxids));
   uint8_t *missing = calloc(nranks,sizeof(*missing));
   uint8_t *seen = calloc(nranks,sizeof(*seen));
+  taxstat_t **active_taxstats = calloc(nranks,sizeof(*active_taxstats));
   uint64_t *kept = calloc(nranks,sizeof(*kept));
-  if (!b || !enc || !taxids || !missing || !seen || !kept) goto error;
+  if (!b || !enc || !readindex || !taxids || !missing || !seen ||
+      !active_taxstats || !kept)
+    goto error;
   for (size_t r=0; r<nranks; ++r) {
     if (!stats[r] || stats[r]->ksize != stats[0]->ksize) goto error;
   }
@@ -926,6 +942,7 @@ int unicorn_tidstat_compute_multi(unicorn_t *u, unicorn_stat_t **stats,
       if (stream_refs && _multi_finish_reference(stats,taxids,seen,nranks,
                                                   &active_ref)) goto error;
       memset(seen,0,nranks);
+      memset(active_taxstats,0,nranks*sizeof(*active_taxstats));
       int absent = 0;
       uint32_t assigned = utax_gettaxid(utax,u->hdr->target_name[tid],&absent);
       for (size_t r=0; r<nranks; ++r) {
@@ -941,12 +958,16 @@ int unicorn_tidstat_compute_multi(unicorn_t *u, unicorn_stat_t **stats,
     float ani = _ANINM(b,&NM);
     kmers.ready = 0;
     int have_rank = 0;
+    uint64_t read_id = 0;
     for (size_t r=0; r<nranks; ++r) {
       if (missing[r]) continue;
+      if (!have_rank && unicorn_readindex_get(readindex,
+                                              bam_get_qname(b), &read_id))
+        goto error;
       have_rank = 1;
       ++kept[r];
-      if (_multi_addaln(u,stats[r],b,taxids[r],dusts,ani,NM,
-                        enc,&kmers,stream_refs,!seen[r]))
+      if (_multi_addaln(u,stats[r],b,taxids[r],dusts,ani,NM,read_id,
+                        enc,&active_taxstats[r],&kmers,stream_refs,!seen[r]))
         goto error;
       seen[r] = 1;
     }
@@ -963,12 +984,16 @@ int unicorn_tidstat_compute_multi(unicorn_t *u, unicorn_stat_t **stats,
   if (read_status < -1) goto error;
   if (stream_refs && _multi_finish_reference(stats,taxids,seen,nranks,
                                               &active_ref)) goto error;
+  uint64_t read_id_count = unicorn_readindex_size(readindex);
+  unicorn_readindex_free(readindex);
+  readindex = NULL;
   clock_gettime(CLOCK_MONOTONIC, &scan_stop);
   if (VERBOSE)
     fprintf(stderr, "[unicorn::taxstats] scan complete: %"PRIu64" alignments; starting rank finalization\n",
             total);
   for (size_t r=0; r<nranks; ++r) stats[r]->_nalns = total;
-  multi_finalize_t final = {.stats=stats, .ranks=ranks, .kept=kept, .failed=0};
+  multi_finalize_t final = {.stats=stats, .ranks=ranks, .kept=kept,
+                            .read_id_count=read_id_count, .failed=0};
   int workers = u->nthreads;
   if ((size_t)workers > nranks) workers = (int)nranks;
   int memory_pressure = unicorn_memory_pressure_now();
@@ -987,13 +1012,15 @@ int unicorn_tidstat_compute_multi(unicorn_t *u, unicorn_stat_t **stats,
   fprintf(stderr,"[unicorn::taxstats] multi-rank scan %.3f s; "
                  "rank finalization %.3f s (%d worker%s)\n",
           scan_seconds,final_seconds,workers,workers==1 ? "" : "s");
-  free(taxids); free(missing); free(seen); free(kept);
+  free(taxids); free(missing); free(seen); free(active_taxstats); free(kept);
+  unicorn_readindex_free(readindex);
   genesis_encoderfree(enc); bam_destroy1(b);
   return 0;
 error:
   unicorn_mem_free(&unicorn_spill_threshold,active_ref.aEVENT.a);
   unicorn_spatial_free(&active_ref.spatial);
-  free(taxids); free(missing); free(seen); free(kept);
+  free(taxids); free(missing); free(seen); free(active_taxstats); free(kept);
+  unicorn_readindex_free(readindex);
   if (enc) genesis_encoderfree(enc);
   if (b) bam_destroy1(b);
   return -1;

@@ -224,10 +224,15 @@ static khint_t readunion_hash_str(const char *name)
   return kh_hash_uint32(kh_hash_str(name));
 }
 KHASHL_CMAP_INIT(static, exact_status_t, exact_status, const char *, uint8_t, readunion_hash_str, kh_eq_str)
+KHASHL_CMAP_INIT(static, exact_index_t, exact_index, const char *, uint64_t, readunion_hash_str, kh_eq_str)
 /* The cached-map macro omits init2; retain the managed spill allocator. */
 static exact_status_t *exact_status_init2(void *km)
 {
   return exact_status_cm_init2(km);
+}
+static exact_index_t *exact_index_init2(void *km)
+{
+  return exact_index_cm_init2(km);
 }
 typedef struct name_chunk {
   struct name_chunk *next;
@@ -235,6 +240,12 @@ typedef struct name_chunk {
   size_t used, capacity;
   int mapped;
 } name_chunk_t;
+struct unicorn_readindex {
+  exact_index_t *names;
+  name_chunk_t *chunks;
+  size_t heap_bytes;
+  uint64_t next_id;
+};
 struct unicorn_readset {
   u64set_t *ids;
   exact_names_t *names;
@@ -296,12 +307,50 @@ static char *arena_name(name_chunk_t **chunks, size_t *heap_bytes, const char *n
   return result;
 }
 
+unicorn_readindex_t *unicorn_readindex_new(void)
+{
+  unicorn_readindex_t *index = calloc(1, sizeof(*index));
+  if (!index) return NULL;
+  index->names = exact_index_init2(&unicorn_spill_threshold);
+  if (!index->names) { free(index); return NULL; }
+  return index;
+}
+
+uint64_t unicorn_readindex_size(const unicorn_readindex_t *index)
+{
+  return index ? index->next_id : 0;
+}
+
+int unicorn_readindex_get(unicorn_readindex_t *index, const char *name,
+                          uint64_t *id)
+{
+  if (!index || !name || !id) return -1;
+  khint_t k = exact_index_get(index->names, name);
+  if (k != kh_end(index->names)) {
+    *id = kh_val(index->names, k);
+    return 0;
+  }
+  if (index->next_id == UINT64_MAX || kh_size(index->names) >= (3ULL<<29))
+    return -1;
+  char *stored = arena_name(&index->chunks, &index->heap_bytes, name);
+  if (!stored) return -1;
+  int absent;
+  k = exact_index_put(index->names, stored, &absent);
+  if (absent < 0) return -1;
+  if (absent) kh_val(index->names, k) = index->next_id++;
+  *id = kh_val(index->names, k);
+  return 0;
+}
+
 int unicorn_readset_add(unicorn_readset_t *set, const char *name, uint64_t id)
 {
   if (!set) return -1;
   int absent;
   if (set->ids) {
-    if (kh_size(set->ids) >= (3ULL<<29)) return -1;
+    if (kh_size(set->ids) >= (3ULL<<29)) {
+      if (u64set_get(set->ids, id) != kh_end(set->ids)) return 0;
+      return -1;
+    }
     u64set_put(set->ids, id, &absent);
     return absent < 0 ? -1 : absent;
   }
@@ -321,6 +370,14 @@ static void free_name_chunks(name_chunk_t *chunk)
     else free(chunk->data);
     free(chunk); chunk = next;
   }
+}
+
+void unicorn_readindex_free(unicorn_readindex_t *index)
+{
+  if (!index) return;
+  exact_index_destroy(index->names);
+  free_name_chunks(index->chunks);
+  free(index);
 }
 
 void unicorn_readset_free(unicorn_readset_t *set)
@@ -369,6 +426,9 @@ struct unicorn_readunion {
   exact_status_t *names;
   name_chunk_t *chunks;
   size_t heap_bytes;
+  uint8_t *id_states;
+  uint64_t id_count;
+  uint64_t seen;
   uint64_t passed;
 };
 
@@ -381,17 +441,33 @@ unicorn_readunion_t *unicorn_readunion_new(void)
   return union_names;
 }
 
+/* Two bits per exact read ID: unseen, seen, or present in a passing taxon. */
+unicorn_readunion_t *unicorn_readunion_new_ids(uint64_t count)
+{
+  if (count > (uint64_t)SIZE_MAX - 3) return NULL;
+  unicorn_readunion_t *union_ids = calloc(1, sizeof(*union_ids));
+  if (!union_ids) return NULL;
+  size_t bytes = ((size_t)count + 3) / 4;
+  union_ids->id_states = unicorn_mem_alloc(&unicorn_spill_threshold,
+                                           bytes ? bytes : 1, 1);
+  if (!union_ids->id_states) { free(union_ids); return NULL; }
+  union_ids->id_count = count;
+  return union_ids;
+}
+
 void unicorn_readunion_free(unicorn_readunion_t *union_names)
 {
   if (!union_names) return;
-  exact_status_destroy(union_names->names);
+  if (union_names->names) exact_status_destroy(union_names->names);
+  unicorn_mem_free(&unicorn_spill_threshold, union_names->id_states);
   free_name_chunks(union_names->chunks);
   free(union_names);
 }
 
 uint64_t unicorn_readunion_size(const unicorn_readunion_t *union_names)
 {
-  return union_names ? kh_size(union_names->names) : 0;
+  return !union_names ? 0 : union_names->id_states ? union_names->seen :
+         kh_size(union_names->names);
 }
 
 uint64_t unicorn_readunion_passed(const unicorn_readunion_t *union_names)
@@ -425,11 +501,37 @@ static int readunion_add(unicorn_readunion_t *union_names, const char *name,
   return 0;
 }
 
+static int readunion_add_id(unicorn_readunion_t *union_ids, uint64_t id,
+                            int passes)
+{
+  if (id >= union_ids->id_count) return -1;
+  uint8_t *byte = &union_ids->id_states[id >> 2];
+  unsigned shift = (unsigned)(id & 3) * 2;
+  unsigned old = (*byte >> shift) & 3U;
+  if (!old) {
+    ++union_ids->seen;
+    if (passes) ++union_ids->passed;
+    *byte |= (uint8_t)((passes ? 3U : 1U) << shift);
+  } else if (passes && old != 3U) {
+    ++union_ids->passed;
+    *byte |= (uint8_t)(3U << shift);
+  }
+  return 0;
+}
+
 int unicorn_readunion_merge(unicorn_readunion_t *union_names,
                             const unicorn_readset_t *source, int passes,
                             const char *label)
 {
-  if (!union_names || !source || source->ids) return -1;
+  if (!union_names || !source || (!!source->ids != !!union_names->id_states))
+    return -1;
+  if (source->ids) {
+    khint_t k;
+    kh_foreach(source->ids, k)
+      if (readunion_add_id(union_names, kh_key(source->ids, k), passes))
+        return -1;
+    return 0;
+  }
   uint64_t processed = 0, total = kh_size(source->names);
   int report = VERBOSE;
   struct timespec last = {0}, now;

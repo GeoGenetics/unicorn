@@ -206,9 +206,8 @@ class Outputs(unittest.TestCase):
 
     def assert_prefixed_header(self, text, identifiers, prefix, read_column):
         fields = text.splitlines()[0].split("\t")
-        self.assertEqual([f.lstrip("#").split(":", 1)[0] for f in fields],
-                         [str(i) for i in range(1, len(fields) + 1)])
-        names = [f.split(":", 1)[1] for f in fields]
+        self.assertEqual(fields[0], "#taxid" if prefix == "ts_" else "Id")
+        names = [field.lstrip("#") for field in fields]
         self.assertEqual(names[:len(identifiers)], identifiers)
         self.assertTrue(all(n.startswith(prefix) for n in names[len(identifiers):]))
         self.assertIn(read_column, names)
@@ -248,7 +247,7 @@ class Outputs(unittest.TestCase):
                              "--acc2tax", self.acc2tax, "--rank", "genus",
                              "--minreads", "2")
                 self.assert_prefixed_header(result.stdout, ["taxid", "name"], "ts_", "ts_nreads")
-                columns = [x.split(":",1)[1] for x in result.stdout.splitlines()[0].split("\t")]
+                columns = result.stdout.splitlines()[0].split("\t")
                 rows = table(result.stdout)
                 self.assertEqual(set(rows), {"2"})
                 self.assertEqual(int(rows["2"][columns.index("ts_nreads")]), 2)
@@ -278,7 +277,7 @@ class Outputs(unittest.TestCase):
         result = run(UNICORN, "taxstats", "-b", bam,
                      "--names", self.names, "--nodes", self.nodes,
                      "--acc2tax", self.acc2tax, "--rank", "genus")
-        columns = [x.split(":",1)[1] for x in result.stdout.splitlines()[0].split("\t")]
+        columns = result.stdout.splitlines()[0].split("\t")
         row = table(result.stdout)["2"]
         self.assertEqual(int(row[columns.index("ts_nreads")]), count)
         self.assertAlmostEqual(float(row[columns.index("ts_mean_alnnm")]), 0.5, places=6)
@@ -299,7 +298,7 @@ class Outputs(unittest.TestCase):
             result = run(UNICORN, "taxstats", "-b", input_bam,
                          "--names", self.names, "--nodes", self.nodes,
                          "--acc2tax", self.acc2tax, "--rank", "genus")
-            columns = [x.split(":",1)[1] for x in result.stdout.splitlines()[0].split("\t")]
+            columns = result.stdout.splitlines()[0].split("\t")
             row = table(result.stdout)["2"]
             self.assertAlmostEqual(float(row[columns.index("ts_mean_readl")]), 48.0, places=6)
             self.assertAlmostEqual(float(row[columns.index("ts_stdev_readl")]), 512**0.5, places=6)
@@ -307,7 +306,7 @@ class Outputs(unittest.TestCase):
     def test_refstats_counts_distinct_colliding_names(self):
         for source in [self.query, self.coord]:
             result=run(UNICORN,"refstats","-b",source)
-            columns=[x.split(":",1)[1] for x in result.stdout.splitlines()[0].split("\t")]
+            columns=result.stdout.splitlines()[0].split("\t")
             self.assertEqual(int(table(result.stdout)["refA"][columns.index("rs_nreads")]),2)
 
     def test_bamstats_counts_exact_names_despite_hash_collision(self):

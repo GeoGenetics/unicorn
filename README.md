@@ -271,6 +271,11 @@ large BAM. Schedule independent samples in parallel only when memory and
 scratch space allow. See the measured
 [taxstats performance notes](doc/taxstats-optimization.md#large-bam-cpu-scaling-and-median-selection--24-november-2026).
 
+Taxstats now stores one exact read ID per full query name and reuses it across
+taxa and ranks, reducing repeated read-name storage. The command and its
+read-count definitions are unchanged. See the [large-BAM validation](doc/taxstats-large-bam.md)
+for measured time, memory, and remaining limits.
+
 ### taxstats: all observed ranks
 
 Use this when you want a path from each accession-assigned taxid to the root.
@@ -324,7 +329,7 @@ use `--tmpdir /path/to/local/scratch` when processing large files.
 
 ## Output Columns
 
-Unicorn prints numbered headers in each statistics file. Statistics and counts
+Unicorn prints plain column names in its statistics files. Statistics and counts
 are prefixed with `rs_` for `refstats` and `ts_` for `taxstats`, so they can be
 joined with metaDMG outputs without ambiguous metric names. For example,
 read counts are `rs_nreads` and `ts_nreads`, and mean ANI is `rs_mean_alnani`
@@ -332,9 +337,12 @@ or `ts_mean_alnani`. Reference length is `rs_length`; taxon reference counts
 and summed lengths are `ts_num_accessions` and `ts_total_length`.
 
 Join identifiers retain their existing names: `Id` and optional `taxID` in
-`refstats`, and `taxid` and `name` in `taxstats`. Column numbering, order and
-values are unchanged. `bamstats` headers are unchanged. Existing scripts
-that select the old unprefixed statistics headers must use the new names.
+`refstats`, and `#taxid` and `name` in `taxstats`. The leading `#` on `#taxid`
+matches the earlier unnumbered header style. Column order and values are
+unchanged; `bamstats` headers are unchanged. For example, the first
+`refstats` fields are `Id` and `rs_length`, while the first `taxstats` fields
+are `#taxid`, `name`, and `ts_num_accessions`. When reading older numbered
+files, remove each leading column number and colon before matching names.
 
 The following metric suffixes are shared across `refstats` and `taxstats`:
 

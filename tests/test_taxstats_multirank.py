@@ -30,7 +30,7 @@ def run(*args):
 
 def tax_table(path):
     with gzip.open(path, "rt", newline="") as fp:
-        columns = [item.split(":", 1)[-1] for item in next(fp).rstrip("\n").split("\t")]
+        columns = [item.split(":", 1)[-1].lstrip("#") for item in next(fp).rstrip("\n").split("\t")]
         rows = list(csv.DictReader(fp, fieldnames=columns, delimiter="\t"))
     return columns, {row["taxid"]: row for row in rows}
 
@@ -42,6 +42,195 @@ def length_table(path):
 
 
 class ExactMultiRank(unittest.TestCase):
+    def test_reads_shorter_than_k_do_not_add_kmers_in_any_route(self):
+        with tempfile.TemporaryDirectory(prefix="unicorn-taxstats-short-kmer-") as td:
+            p = Path(td)
+            nodes = p / "nodes.dmp"
+            names = p / "names.dmp"
+            acc = p / "accessions.tsv"
+            nodes.write_text("1\t|\t1\t|\tno rank\t|\n2\t|\t1\t|\tgenus\t|\n")
+            names.write_text("1\t|\troot\t|\t\t|\tscientific name\t|\n"
+                             "2\t|\tgenus2\t|\t\t|\tscientific name\t|\n")
+            acc.write_text("accession\taccession.version\ttaxid\tgi\n"
+                           "ref2\tref2\t2\t0\n")
+            records = (("short1", 1, "A"),
+                       ("short16", 11, "ACGT" * 4),
+                       ("long17", 31, "ACGT" * 4 + "A"))
+            common = [UNICORN, "taxstats", "--names", names,
+                      "--nodes", nodes, "--acc2tax", acc,
+                      "--rank", "genus", "-k", "17"]
+            rows = {}
+            for label, hd in (("coord", "@HD\tVN:1.6\tSO:coordinate\n"),
+                              ("xr", "@HD\tVN:1.6\tSO:unsorted\tSS:unsorted:XR:\n"),
+                              ("unsorted", "@HD\tVN:1.6\tSO:unsorted\n")):
+                for include_short in (False, True):
+                    sam = p / f"{label}-{'all' if include_short else 'long'}.sam"
+                    with sam.open("w") as fp:
+                        fp.write(hd + "@SQ\tSN:ref2\tLN:1000\n")
+                        for name, pos, seq in records:
+                            if not include_short and name != "long17":
+                                continue
+                            fp.write(f"{name}\t0\tref2\t{pos}\t60\t{len(seq)}M\t*\t0\t0\t"
+                                     f"{seq}\t{'I' * len(seq)}\tNM:i:0\tXR:i:2\n")
+                    output = run(*common, "-b", sam).stdout
+                    header, data = output.strip().split("\n")
+                    columns = [item.split(":", 1)[-1].lstrip("#") for item in header.split("\t")]
+                    rows[label, include_short] = dict(zip(columns, data.split("\t")))
+                    self.assertEqual(rows[label, include_short]["taxid"], "2")
+            for label in ("coord", "xr", "unsorted"):
+                with self.subTest(route=label):
+                    self.assertEqual(float(rows[label, False]["ts_duplicity"]), 1.0)
+                    self.assertEqual(rows[label, True]["ts_duplicity"],
+                                     rows[label, False]["ts_duplicity"])
+                    self.assertEqual(int(rows[label, True]["ts_nreads"]), 3)
+                    self.assertEqual(int(rows[label, True]["ts_num_alns"]), 3)
+                    self.assertEqual(int(rows[label, True]["ts_readl_min"]), 1)
+                    self.assertEqual(int(rows[label, True]["ts_readl_max"]), 17)
+                    self.assertEqual(rows[label, True], rows["coord", True])
+
+    def test_large_exact_read_union_matches_with_spill(self):
+        with tempfile.TemporaryDirectory(prefix="unicorn-multirank-large-union-") as td:
+            p = Path(td)
+            nodes = p / "nodes.dmp"
+            names = p / "names.dmp"
+            acc = p / "accessions.tsv"
+            taxonomy = (
+                (1, 1, "no rank"), (10, 1, "family"),
+                (20, 10, "genus"), (21, 10, "genus"),
+                (30, 20, "species"), (31, 21, "species"),
+                (32, 21, "species"),
+            )
+            nodes.write_text("".join(f"{taxid}\t|\t{parent}\t|\t{rank}\t|\n"
+                                     for taxid, parent, rank in taxonomy))
+            names.write_text("".join(f"{taxid}\t|\ttaxon{taxid}\t|\t\t|\tscientific name\t|\n"
+                                     for taxid, _, _ in taxonomy))
+            acc.write_text("accession\taccession.version\ttaxid\tgi\n" +
+                           "".join(f"ref{taxid}\tref{taxid}\t{taxid}\t0\n"
+                                   for taxid in (30, 31, 32)))
+            sam = p / "coordinate.sam"
+
+            def read_name(i):
+                return f"read{i:08d}_" + "ACGT" * 12
+
+            seq = "ACGT" * 8
+            with sam.open("w") as fp:
+                fp.write("@HD\tVN:1.6\tSO:coordinate\n")
+                for taxid in (30, 31, 32):
+                    fp.write(f"@SQ\tSN:ref{taxid}\tLN:2000\n")
+                # 20,000 distinct full names exceed the 1 MiB scratch
+                # threshold even before their hash tables and rank sets.
+                for i in range(16000):
+                    fp.write(f"{read_name(i)}\t0\tref30\t{i // 16 + 1}\t60\t32M\t*\t0\t0\t"
+                             f"{seq}\t{'I' * 32}\tNM:i:0\n")
+                for i in range(8000):
+                    read_id = i if i < 4000 else i + 12000
+                    fp.write(f"{read_name(read_id)}\t0\tref31\t{i // 8 + 1}\t60\t32M\t*\t0\t0\t"
+                             f"{seq}\t{'I' * 32}\tNM:i:0\n")
+                for i, read_id in enumerate((5, 6, 20000, 20001)):
+                    fp.write(f"{read_name(read_id)}\t0\tref32\t{i + 1}\t60\t32M\t*\t0\t0\t"
+                             f"{seq}\t{'I' * 32}\tNM:i:0\n")
+            base = [UNICORN, "taxstats", "-b", sam, "--names", names,
+                    "--nodes", nodes, "--acc2tax", acc, "--ranks",
+                    ",".join(RANKS), "--minreads", "5", "--threads", "2"]
+            runs = {}
+            for label, limit in (("ram", "4G"), ("spill", "1M")):
+                stem = p / f"{label}.tsv"
+                scratch = p / f"scratch-{label}"
+                scratch.mkdir()
+                runs[label] = run(*base, "--memory-limit", limit,
+                                  "--tmpdir", scratch,
+                                  "--outstat", stem)
+            self.assertRegex(runs["spill"].stderr, r"\[unicorn::memory\]")
+            for rank in RANKS:
+                with self.subTest(rank=rank):
+                    for suffix in (".tsv.gz", ".readlengths.tsv.gz"):
+                        ram = p / f"ram.{rank}{suffix}"
+                        spill = p / f"spill.{rank}{suffix}"
+                        with gzip.open(ram, "rb") as ram_fp, \
+                             gzip.open(spill, "rb") as spill_fp:
+                            self.assertEqual(ram_fp.read(), spill_fp.read())
+            self.assertRegex(runs["ram"].stderr,
+                             r"\tspecies: \d+/\d+ alignments, 20000/20002 reads passed")
+
+    def test_first_read_observation_is_separate_for_each_taxon_and_rank(self):
+        with tempfile.TemporaryDirectory(prefix="unicorn-multirank-readids-") as td:
+            p = Path(td)
+            taxonomy = (
+                (1, 1, "no rank"), (10, 1, "family"),
+                (20, 10, "genus"), (21, 10, "genus"),
+                (30, 20, "species"), (31, 20, "species"),
+                (32, 21, "species"), (33, 21, "species"),
+            )
+            names = p / "names.dmp"
+            nodes = p / "nodes.dmp"
+            acc = p / "accessions.tsv"
+            nodes.write_text("".join(f"{taxid}\t|\t{parent}\t|\t{rank}\t|\n"
+                                     for taxid, parent, rank in taxonomy))
+            names.write_text("".join(f"{taxid}\t|\ttaxon{taxid}\t|\t\t|\tscientific name\t|\n"
+                                     for taxid, _, _ in taxonomy))
+            acc.write_text("accession\taccession.version\ttaxid\tgi\n" +
+                           "".join(f"ref{taxid}\tref{taxid}\t{taxid}\t0\n"
+                                   for taxid in (30, 31, 32, 33)))
+            collision_a = "read79b3d9f3f6a4854a"
+            collision_b = "reade1b024b95172fb60"
+            # A missing accession precedes the mapped copies of 'shared'.
+            # Repeated QNAMEs may have different aligned sequence lengths,
+            # so each taxon's length histogram uses its first observation.
+            records = (
+                ("shared", "missing", 1, 52),
+                ("shared", "ref30", 1, 40),
+                (collision_a, "ref30", 51, 41),
+                ("only30", "ref30", 101, 42),
+                ("cross_genus", "ref30", 151, 43),
+                ("shared", "ref31", 1, 44),
+                ("only31", "ref31", 51, 45),
+                ("cross_genus", "ref32", 1, 46),
+                (collision_b, "ref32", 51, 47),
+                ("shared", "ref32", 101, 48),
+                ("shared", "ref33", 1, 50),
+                ("only33", "ref33", 51, 51),
+            )
+            sam = p / "coordinate.sam"
+            with sam.open("w") as fp:
+                fp.write("@HD\tVN:1.6\tSO:coordinate\n")
+                for ref in ("missing", "ref30", "ref31", "ref32", "ref33"):
+                    fp.write(f"@SQ\tSN:{ref}\tLN:1000\n")
+                for name, ref, pos, length in records:
+                    seq = ("ACGT" * ((length + 3) // 4))[:length]
+                    fp.write(f"{name}\t0\t{ref}\t{pos}\t60\t{length}M\t*\t0\t0\t"
+                             f"{seq}\t{'I' * length}\tNM:i:0\n")
+            stem = p / "combined.tsv"
+            result = run(UNICORN, "taxstats", "-b", sam,
+                         "--names", names, "--nodes", nodes, "--acc2tax", acc,
+                         "--ranks", ",".join(RANKS), "--minreads", "3",
+                         "--outstat", stem)
+            for rank, passed, expected_rows, expected_lengths in (
+                ("family", 7, {"10": 7},
+                 {40, 41, 42, 43, 45, 47, 51}),
+                ("genus", 7, {"20": 5, "21": 4}, None),
+                ("species", 5, {"30": 4, "32": 3}, None),
+            ):
+                with self.subTest(rank=rank):
+                    self.assertRegex(
+                        result.stderr,
+                        rf"\t{rank}: \d+/\d+ alignments, {passed}/7 reads passed")
+                    columns, rows = tax_table(p / f"combined.{rank}.tsv.gz")
+                    self.assertIn("ts_nreads", columns)
+                    self.assertEqual({taxid: int(row["ts_nreads"])
+                                      for taxid, row in rows.items()}, expected_rows)
+                    lengths = length_table(p / f"combined.{rank}.readlengths.tsv.gz")
+                    if expected_lengths is not None:
+                        self.assertEqual(lengths,
+                                         {("10", str(length)): 1 for length in expected_lengths})
+                    if rank == "genus":
+                        self.assertEqual(lengths,
+                                         {("20", str(length)): 1 for length in (40, 41, 42, 43, 45)} |
+                                         {("21", str(length)): 1 for length in (46, 47, 48, 51)})
+                    if rank == "species":
+                        self.assertEqual(lengths,
+                                         {("30", str(length)): 1 for length in (40, 41, 42, 43)} |
+                                         {("32", str(length)): 1 for length in (46, 47, 48)})
+
     def test_xr_single_rank_exact_union_with_rejected_overlap(self):
         with tempfile.TemporaryDirectory(prefix="unicorn-xr-union-") as td:
             p = Path(td)

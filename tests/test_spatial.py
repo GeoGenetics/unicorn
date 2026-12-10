@@ -4,7 +4,7 @@ import test_outputs as base
 from test_outputs import run,UNICORN
 
 def parse(text):
- lines=text.strip().splitlines();names=[x.split(':',1)[1] for x in lines[0].split('\t')]
+ lines=text.strip().splitlines();names=[x.lstrip('#') for x in lines[0].split('\t')]
  return {r.split('\t')[0]:dict(zip(names,r.split('\t'))) for r in lines[1:]}
 def oracle(xs):
  xs=sorted(xs);n=len(xs)
