@@ -62,7 +62,7 @@ for si,source in enumerate(salix):
     for dust in [20,100]:
      stats=out/f'ani{ani}.dust{dust}.tsv'
      if not stats.exists():run([U,'refstats','-b',coord,'--maxdust',dust],out=stats,log=sid)
-     lines=stats.read_text().strip().splitlines();cols=[x.split(':',1)[1] for x in lines[0].split('\t')]
+     lines=stats.read_text().strip().splitlines();cols=[x.split(':',1)[-1] for x in lines[0].split('\t')]
      for line in lines[1:]:
       r=dict(zip(cols,line.split('\t')));r.update(sample=sid,source=source,split='train' if si<4 else 'test',scenario=scenario,replicate=rep,ani_filter=ani,dust_filter=dust,true_present=int(r['Id'] in source_counts));rows.append(r)
    print(sid,'complete',round(time.time()-starttime,1),'s',flush=True)

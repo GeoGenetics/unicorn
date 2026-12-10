@@ -36,6 +36,12 @@ SOFTWARE.
 
 typedef struct unicorn_readset unicorn_readset_t;
 typedef struct unicorn_readunion unicorn_readunion_t;
+typedef struct unicorn_readindex unicorn_readindex_t;
+unicorn_readindex_t *unicorn_readindex_new(void);
+int unicorn_readindex_get(unicorn_readindex_t *index, const char *name,
+                          uint64_t *id);
+uint64_t unicorn_readindex_size(const unicorn_readindex_t *index);
+void unicorn_readindex_free(unicorn_readindex_t *index);
 unicorn_readset_t *unicorn_readset_new(int grouped);
 uint64_t unicorn_readset_size(const unicorn_readset_t *set);
 int unicorn_readset_add(unicorn_readset_t *set, const char *name, uint64_t id);
@@ -43,6 +49,7 @@ void unicorn_readset_free(unicorn_readset_t *set);
 int unicorn_readset_merge(unicorn_readset_t *destination, const unicorn_readset_t *source,
                           const char *label);
 unicorn_readunion_t *unicorn_readunion_new(void);
+unicorn_readunion_t *unicorn_readunion_new_ids(uint64_t count);
 void unicorn_readunion_free(unicorn_readunion_t *union_names);
 uint64_t unicorn_readunion_size(const unicorn_readunion_t *union_names);
 uint64_t unicorn_readunion_passed(const unicorn_readunion_t *union_names);
@@ -354,6 +361,8 @@ typedef struct taxstat_t {
 	float        duplicity;  // Fraction of unique kmers in the taxon, as a proxy for genome complexity
 	//uint32_t     *camex;
 	lint2int_t		 *camex;    // Count array for camex kmer counts, using a hash map to save memory
+  u64set_t     *camex_set; // Coordinate taxstats needs only distinct k-mers.
+  uint64_t     total_kmers;
 	//Coverage
   uint64_t     covbases;    // number of covered bases
   float        covmean;     // mean cov
@@ -435,107 +444,107 @@ typedef struct _covstats_t {
   float    tad80;         // Truncated average depth at 80% of the total coverage
 } _covstats_t;
 
-#define REFSTATSTR "#1:Id\t"\
-                "2:rs_length\t"\
-                "3:rs_num_alns\t"\
-                "4:rs_nreads\t"\
-                "5:rs_mean_readl\t"\
-                "6:rs_stdev_readl\t"\
-                "7:rs_median_readl\t"\
-                "8:rs_mode_readl\t"\
-                "9:rs_readl_min\t"\
-                "10:rs_readl_max\t"\
-                "11:rs_mean_alnnm\t"\
-                "12:rs_mean_alnani\t"\
-                "13:rs_stdev_alnani\t"\
-                "14:rs_median_alnani\t"\
-                "15:rs_num_covbases\t"\
-                "16:rs_mean_cov\t"\
-                "17:rs_breath_cov\t"\
-                "18:rs_exp_breath\t"\
-                "19:rs_breath_ratio\t"\
-                "20:rs_mean_covcovered\t"\
-                "21:rs_stdev_covcovered\t"\
-                "22:rs_evenness_cov\t"\
-                "23:rs_site_density\t"\
-                "24:rs_duplicity\t"\
-                "25:rs_entropy\t"\
-                "26:rs_gini\t"\
-                "27:rs_norm_entropy\t"\
-                "28:rs_norm_gini\t"\
-                "29:rs_tad80\t"\
-                "30:rs_mdust\t"\
-                "31:rs_stdev_dust\t"\
-                "32:rs_ks_linear\t"\
-                "33:rs_kuiper_linear\t"\
-                "34:rs_kuiper_circular\t"\
-                "35:rs_spatial_nalns\t"\
-                "36:rs_spatial_invalid\n"
-#define REFSTATSTR2 "#1:Id\t"\
-                 "2:taxID\t"\
-                 "3:rs_length\t"\
-                 "4:rs_num_alns\t"\
-                 "5:rs_nreads\t"\
-                 "6:rs_mean_readl\t"\
-                 "7:rs_stdev_readl\t"\
-                 "8:rs_median_readl\t"\
-                 "9:rs_mode_readl\t"\
-                 "10:rs_readl_min\t"\
-                 "11:rs_readl_max\t"\
-                 "12:rs_mean_alnnm\t"\
-                 "13:rs_mean_alnani\t"\
-                 "14:rs_stdev_alnani\t"\
-                 "15:rs_median_alnani\t"\
-                 "16:rs_num_covbases\t"\
-                 "17:rs_mean_cov\t"\
-                 "18:rs_breath_cov\t"\
-                 "19:rs_exp_breath\t"\
-                 "20:rs_breath_ratio\t"\
-                 "21:rs_mean_covcovered\t"\
-                 "22:rs_stdev_covcovered\t"\
-                 "23:rs_evenness_cov\t"\
-                 "24:rs_site_density\t"\
-                 "25:rs_duplicity\t"\
-                 "26:rs_entropy\t"\
-                 "27:rs_gini\t"\
-                 "28:rs_norm_entropy\t"\
-                 "29:rs_norm_gini\t"\
-                 "30:rs_tad80\t"\
-								 "31:rs_mdust\t"\
-								 "32:rs_stdev_dust\t"\
-                "33:rs_ks_linear\t"\
-                "34:rs_kuiper_linear\t"\
-                "35:rs_kuiper_circular\t"\
-                "36:rs_spatial_nalns\t"\
-                "37:rs_spatial_invalid\n"
-#define TIDSTATSTR "#1:taxid\t"\
-                   "2:name\t"\
-                   "3:ts_num_accessions\t"\
-                   "4:ts_total_length\t"\
-                   "5:ts_num_alns\t"\
-                   "6:ts_nreads\t"\
-                   "7:ts_mean_readl\t"\
-                   "8:ts_stdev_readl\t"\
-                   "9:ts_median_readl\t"\
-                   "10:ts_mode_readl\t"\
-                   "11:ts_readl_min\t"\
-                   "12:ts_readl_max\t"\
-                   "13:ts_mean_alnnm\t"\
-                   "14:ts_mean_alnani\t"\
-                   "15:ts_stdev_alnani\t"\
-                   "16:ts_median_alnani\t"\
-                   "17:ts_num_covbases\t"\
-                   "18:ts_mean_cov\t"\
-                   "19:ts_breath_cov\t"\
-                   "20:ts_exp_breath\t"\
-                   "21:ts_breath_ratio\t"\
-                   "22:ts_mean_covcovered\t"\
-                   "23:ts_stdev_covcovered\t"\
-                   "24:ts_evenness_cov\t"\
-                   "25:ts_site_density\t"\
-                   "26:ts_duplicity\t"\
-                   "27:ts_mdust\t"\
-                   "28:ts_stdev_dust\n"
+#define REFSTATSTR "Id\t"\
+                "rs_length\t"\
+                "rs_num_alns\t"\
+                "rs_nreads\t"\
+                "rs_mean_readl\t"\
+                "rs_stdev_readl\t"\
+                "rs_median_readl\t"\
+                "rs_mode_readl\t"\
+                "rs_readl_min\t"\
+                "rs_readl_max\t"\
+                "rs_mean_alnnm\t"\
+                "rs_mean_alnani\t"\
+                "rs_stdev_alnani\t"\
+                "rs_median_alnani\t"\
+                "rs_num_covbases\t"\
+                "rs_mean_cov\t"\
+                "rs_breath_cov\t"\
+                "rs_exp_breath\t"\
+                "rs_breath_ratio\t"\
+                "rs_mean_covcovered\t"\
+                "rs_stdev_covcovered\t"\
+                "rs_evenness_cov\t"\
+                "rs_site_density\t"\
+                "rs_duplicity\t"\
+                "rs_entropy\t"\
+                "rs_gini\t"\
+                "rs_norm_entropy\t"\
+                "rs_norm_gini\t"\
+                "rs_tad80\t"\
+                "rs_mdust\t"\
+                "rs_stdev_dust\t"\
+                "rs_ks_linear\t"\
+                "rs_kuiper_linear\t"\
+                "rs_kuiper_circular\t"\
+                "rs_spatial_nalns\t"\
+                "rs_spatial_invalid\n"
+#define REFSTATSTR2 "Id\t"\
+                 "taxID\t"\
+                 "rs_length\t"\
+                 "rs_num_alns\t"\
+                 "rs_nreads\t"\
+                 "rs_mean_readl\t"\
+                 "rs_stdev_readl\t"\
+                 "rs_median_readl\t"\
+                 "rs_mode_readl\t"\
+                 "rs_readl_min\t"\
+                 "rs_readl_max\t"\
+                 "rs_mean_alnnm\t"\
+                 "rs_mean_alnani\t"\
+                 "rs_stdev_alnani\t"\
+                 "rs_median_alnani\t"\
+                 "rs_num_covbases\t"\
+                 "rs_mean_cov\t"\
+                 "rs_breath_cov\t"\
+                 "rs_exp_breath\t"\
+                 "rs_breath_ratio\t"\
+                 "rs_mean_covcovered\t"\
+                 "rs_stdev_covcovered\t"\
+                 "rs_evenness_cov\t"\
+                 "rs_site_density\t"\
+                 "rs_duplicity\t"\
+                 "rs_entropy\t"\
+                 "rs_gini\t"\
+                 "rs_norm_entropy\t"\
+                 "rs_norm_gini\t"\
+                 "rs_tad80\t"\
+								 "rs_mdust\t"\
+								 "rs_stdev_dust\t"\
+                "rs_ks_linear\t"\
+                "rs_kuiper_linear\t"\
+                "rs_kuiper_circular\t"\
+                "rs_spatial_nalns\t"\
+                "rs_spatial_invalid\n"
+#define TIDSTATSTR "#taxid\t"\
+                   "name\t"\
+                   "ts_num_accessions\t"\
+                   "ts_total_length\t"\
+                   "ts_num_alns\t"\
+                   "ts_nreads\t"\
+                   "ts_mean_readl\t"\
+                   "ts_stdev_readl\t"\
+                   "ts_median_readl\t"\
+                   "ts_mode_readl\t"\
+                   "ts_readl_min\t"\
+                   "ts_readl_max\t"\
+                   "ts_mean_alnnm\t"\
+                   "ts_mean_alnani\t"\
+                   "ts_stdev_alnani\t"\
+                   "ts_median_alnani\t"\
+                   "ts_num_covbases\t"\
+                   "ts_mean_cov\t"\
+                   "ts_breath_cov\t"\
+                   "ts_exp_breath\t"\
+                   "ts_breath_ratio\t"\
+                   "ts_mean_covcovered\t"\
+                   "ts_stdev_covcovered\t"\
+                   "ts_evenness_cov\t"\
+                   "ts_site_density\t"\
+                   "ts_duplicity\t"\
+                   "ts_mdust\t"\
+                   "ts_stdev_dust\n"
 
 #define TIDFMTSTR "%u\t"\
                   "%s\t"\

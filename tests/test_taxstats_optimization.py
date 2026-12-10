@@ -50,7 +50,7 @@ class TaxstatsCoverage(unittest.TestCase):
             for source in [bam,coord,xr]:
                 for threads in [1,4]:
                     result=run(UNICORN,'taxstats','-b',source,'--names',names,'--nodes',nodes,'--acc2tax',acc,'--rank','genus','--threads',threads)
-                    lines=result.stdout.splitlines();cols=[s.split(':',1)[1] for s in lines[0].split('\t')]
+                    lines=result.stdout.splitlines();cols=[x.lstrip('#') for x in lines[0].split('\t')]
                     rows={v[0]:dict(zip(cols,v)) for v in (line.split('\t') for line in lines[1:])}
                     self.assertEqual(set(rows),set(expected))
                     for tax,(covered,mean,oncov,sd) in expected.items():

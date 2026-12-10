@@ -3,7 +3,7 @@ from pathlib import Path
 from test_outputs import UNICORN,run
 
 def table(text):
- lines=text.splitlines();cols=[s.split(':',1)[1] for s in lines[0].split('\t')]
+ lines=text.splitlines();cols=[x.lstrip('#') for x in lines[0].split('\t')]
  return [dict(zip(cols,line.split('\t'))) for line in lines[1:]]
 def quantile(x,q):
  x=sorted(x);p=(len(x)-1)*q;i=int(p)

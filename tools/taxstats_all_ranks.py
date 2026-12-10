@@ -112,7 +112,7 @@ def rollup(args):
     cache, unresolved, unknown_names = {}, set(), {}
     with open_text(args.taxstats) as fp:
         first = fp.readline().rstrip("\r\n")
-        columns = [field.split(":", 1)[-1] for field in first.split("\t")]
+        columns = [field.split(":", 1)[-1].lstrip("#") for field in first.split("\t")]
         required = {"taxid", *COUNTS}
         if not required.issubset(columns):
             raise ValueError(f"taxstats missing required columns: {sorted(required - set(columns))}")
